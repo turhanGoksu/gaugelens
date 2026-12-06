@@ -23,6 +23,7 @@ from typing import Any
 from gaugelens import __version__
 from gaugelens.synth.backgrounds import BackgroundPool, Split
 from gaugelens.synth.capture import render_scene
+from gaugelens.synth.dial import GENERATOR_REVISION
 
 # Train and dev seeds come from ranges that can never overlap.
 SPLIT_SEED_START: dict[str, int] = {"train": 0, "dev": 100_000_000}
@@ -99,6 +100,7 @@ def write_dataset(out_dir: str | Path, config: DatasetConfig, workers: int = 1) 
             f.write(json.dumps(row) + "\n")
     metadata = {
         "gaugelens_version": __version__,
+        "generator_revision": GENERATOR_REVISION,
         "config": asdict(config),
         "seeds": [config.seeds.start, config.seeds.stop],
         "image_format": f"JPEG quality {JPEG_QUALITY}",

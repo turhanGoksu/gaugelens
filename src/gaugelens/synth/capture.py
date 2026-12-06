@@ -24,6 +24,7 @@ from gaugelens.synth.dial import (
     render_dial,
     sample_spec,
     sample_value,
+    variety_rng,
 )
 
 
@@ -322,7 +323,7 @@ def render_scene(
     """Sample a dial, a value, shooting conditions and a background from
     ``seed`` and render the scene."""
     rng = np.random.default_rng(seed)
-    spec = sample_spec(rng)
+    spec = sample_spec(rng, variety_rng(seed))
     value = sample_value(spec.scale, rng, out_of_range)
     params = sample_capture(rng, width, height)
     # Render the dial near its final size, so the warp barely rescales it.

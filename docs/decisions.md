@@ -306,3 +306,31 @@ The following are reported but do not decide: the 32 Aalborg frames, the stabili
 - **Confidently wrong:** 44.3% of MeasureBench readings are `ok` but more than 2% FS off. Way 2 has no `low_confidence` yet. Its heatmap peaks and detector scores are the candidates for one.
 - **Weak subsets:** gauges with an inferred end reach 25.6%, blood pressure gauges 23.5%.
 - **Edge margin (D4):** man7's needle rests about 0.8% FS below zero. The guideline calls that `below_range`; the provisional 1% FS margin reads it as 0. This is the open edge-margin item, now with a reader to choose it on.
+
+## D19 — Design A, round 2: unprinted starts, turned scales, any orientation (2026-12-02)
+
+**Decision:**
+- The synthetic generator reaches revision 2. 30% of dials print no number at the min mark: a blank, a box as on blood pressure gauges, or a dot. 15% of dials turn the whole scale within the face by up to 90°, with the numbers upright.
+- Half of the heatmap model's training crops are now turned by any angle, the other half by up to 30° as before.
+- Only the heatmap model is trained again; the detector (D18) stays.
+
+**Why:** the 43 MeasureBench readings that way 2 gave as `ok` but more than 2% FS off (D18) were drawn and sorted by cause:
+
+| Cause | About |
+|---|---|
+| Unprinted start: the min mark is put on the first printed number | 20 |
+| Photo turned or upside down, or a scale that starts elsewhere | 4 |
+| Needle tip and tail confused | 5 |
+| Two scales mixed | 6 |
+| Unfamiliar design, or a different object taken for the dial | 3 |
+| Other: perspective, small offsets | 5 |
+
+- **The training data taught this.** The generator put a number on every major tick and kept every scale symmetric about 6 o'clock. Its dials turned by about 25° at most, and the crops by 30° more. The model learned that the min mark is the first number at the lower left. Every blood pressure gauge reads 15–20 mmHg low, because the model puts 0 on the printed 20 instead of the box.
+- **A confidence threshold could not catch these.** The model is sure of itself, because the tick it points at is really there.
+- **The guideline already expects this.** It counts unprinted starts as common (D12).
+
+**How:**
+- The new choices come from their own random stream (`variety_rng`). A seed without them draws exactly the scene it drew before. This was checked on 30 such seeds of the synthetic dev set: same labels, same JPEG bytes.
+- `dataset.json` records the generator revision.
+
+**Measure:** as in D18. That is MeasureBench within 2% FS, the share of `ok` readings more than 2% FS off, and the subset with an inferred end; the round-1 model is the reference. The dev set was used to find the causes. The changes target kinds of dial, not the 97 photos.

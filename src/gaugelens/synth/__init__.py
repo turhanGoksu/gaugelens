@@ -28,6 +28,7 @@ from gaugelens.synth.dial import (
     render_random,
     sample_spec,
     sample_value,
+    variety_rng,
 )
 
 __all__ = [
@@ -46,4 +47,5 @@ __all__ = [
     "sample_capture",
     "sample_spec",
     "sample_value",
+    "variety_rng",
 ]

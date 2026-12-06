@@ -83,3 +83,8 @@ A released version is never changed: fixes ship as a new version.
   - a Kaggle notebook (`notebooks/design_a_kaggle.ipynb`);
   - `python -m evaluation.run_dev ... --method way1|way2|way3` reads the
     ONNX files on CPU.
+- Synthetic generator revision 2 (D19): some dials print no number at the min
+  mark (blank, box or dot), and some turn their scale within the face. These
+  choices use their own random stream, so a seed without them renders as
+  before; `dataset.json` records the revision. Heatmap training crops now
+  turn by any angle half the time.

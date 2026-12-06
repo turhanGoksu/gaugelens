@@ -7,7 +7,13 @@ import numpy as np
 import pytest
 
 from gaugelens.geometry import GaugeScale, point_to_angle
-from gaugelens.synth import render_dial, render_random, sample_spec, sample_value
+from gaugelens.synth import (
+    render_dial,
+    render_random,
+    sample_spec,
+    sample_value,
+    variety_rng,
+)
 
 SEEDS = range(200)
 
@@ -111,3 +117,44 @@ def test_out_of_range_values_land_in_the_matching_dead_zone_half(sweep) -> None:
 def test_core_import_does_not_load_pillow() -> None:
     code = "import sys, gaugelens, gaugelens.geometry; assert 'PIL' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_variety_leaves_every_other_property_of_a_seed_alone() -> None:
+    for seed in range(60):
+        plain = sample_spec(np.random.default_rng(seed))
+        varied = sample_spec(np.random.default_rng(seed), variety_rng(seed))
+        assert (
+            dataclasses.replace(varied, scale=plain.scale, start_label="number")
+            == plain
+        )
+        assert varied.scale.sweep == plain.scale.sweep
+
+
+def test_variety_shares() -> None:
+    specs = [sample_spec(np.random.default_rng(s), variety_rng(s)) for s in range(3000)]
+    unprinted = sum(s.start_label != "number" for s in specs) / len(specs)
+    turned = sum(s.scale.min_angle != (180 + (360 - s.scale.sweep) / 2) for s in specs)
+    assert unprinted == pytest.approx(0.30, abs=0.03)
+    assert turned / len(specs) == pytest.approx(0.15, abs=0.03)
+    assert {s.start_label for s in specs} == {"number", "blank", "box", "dot"}
+
+
+@pytest.mark.parametrize("start", ["blank", "box", "dot"])
+def test_unprinted_start_changes_only_the_start(start) -> None:
+    spec = dataclasses.replace(sample_spec(np.random.default_rng(3)), unit="")
+    value = (spec.scale.min_value + spec.scale.max_value) / 2
+    numbered = np.asarray(render_dial(spec, value, size=400).image).astype(int)
+    rendered = render_dial(
+        dataclasses.replace(spec, start_label=start), value, size=400
+    )
+    changed = np.argwhere(
+        np.abs(np.asarray(rendered.image).astype(int) - numbered).max(2) > 0
+    )
+    assert len(changed) > 0
+    # Every changed pixel lies near where the first number stood.
+    face = rendered.labels.radius * (1 - spec.bezel_width)
+    radius = (spec.tick_outer - spec.major_tick_length - spec.number_gap) * face
+    a = math.radians(spec.scale.min_angle)
+    cx, cy = rendered.labels.center
+    anchor = np.array([cy - radius * math.cos(a), cx + radius * math.sin(a)])
+    assert np.hypot(*(changed - anchor).T).max() < 0.25 * face

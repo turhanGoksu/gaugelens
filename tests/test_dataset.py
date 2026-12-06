@@ -65,6 +65,7 @@ def test_dataset_records_how_it_was_made(tmp_path) -> None:
     assert all((out / r["image"]).exists() for r in rows)
     metadata = json.loads((out / "dataset.json").read_text())
     assert metadata["seeds"] == [100_000_000, 100_000_004]
+    assert metadata["generator_revision"] == 2
     assert metadata["background_photos"]
     assert all(background_split(n) == "dev" for n in metadata["background_photos"])
 

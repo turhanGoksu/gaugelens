@@ -25,6 +25,14 @@ from gaugelens.geometry import GaugeScale
 RGB = tuple[int, int, int]
 Point = tuple[float, float]
 NeedleStyle = Literal["line", "tapered"]
+StartLabel = Literal["number", "blank", "box", "dot"]
+
+GENERATOR_REVISION = 2
+"""Raised whenever the same seed starts drawing a different scene.
+
+Revision 2 (D19) leaves the first number out on some dials and turns the
+scale within the face on others. Those choices come from their own stream
+(``variety_rng``), so a seed's other properties did not change."""
 
 _SUPERSAMPLE = 3
 
@@ -77,6 +85,9 @@ class DialSpec:
     needle_tail: float
     needle_width: float
     hub_radius: float
+    start_label: StartLabel = "number"
+    """What stands at the min mark: its number, nothing, a box as on blood
+    pressure gauges, or a dot. The min mark is its tick either way."""
 
 
 @dataclass(frozen=True)
@@ -144,8 +155,23 @@ def _decimals(*numbers: float) -> int:
     return 4
 
 
-def sample_spec(rng: np.random.Generator) -> DialSpec:
-    """Draw a random dial appearance (domain randomization of the content)."""
+def variety_rng(seed: int) -> np.random.Generator:
+    """The stream for the variety added in revision 2 (D19).
+
+    It is separate from the scene's own stream, so every other property a
+    seed draws stays as it was before revision 2.
+    """
+    return np.random.default_rng([seed, GENERATOR_REVISION])
+
+
+def sample_spec(
+    rng: np.random.Generator, variety: np.random.Generator | None = None
+) -> DialSpec:
+    """Draw a random dial appearance (domain randomization of the content).
+
+    Without ``variety`` the scale is symmetric about 6 o'clock and every
+    major tick has its number, as before revision 2.
+    """
     group = rng.choice(len(_RANGE_GROUPS), p=_RANGE_GROUP_WEIGHTS)
     ranges, units = _RANGE_GROUPS[group]
     min_value, max_value = ranges[rng.integers(len(ranges))]
@@ -154,11 +180,22 @@ def sample_spec(rng: np.random.Generator) -> DialSpec:
 
     # Symmetric about 6 o'clock: a 270 degree sweep runs from 225 to 135.
     sweep = float(rng.choice(_SWEEPS, p=_SWEEP_WEIGHTS))
+    offset, start_label = 0.0, "number"
+    if variety is not None:
+        # Some dials turn the whole scale within the face while the print
+        # stays upright, so a reader cannot assume where the ends are. Whole
+        # degrees keep the mark angles exact.
+        if variety.random() < 0.15:
+            offset = float(variety.integers(-90, 91))
+        # Many real dials print no number at the start (D12).
+        start_label = str(
+            variety.choice(["number", "blank", "box", "dot"], p=[0.7, 0.12, 0.1, 0.08])
+        )
     scale = GaugeScale(
         min_value=min_value,
         max_value=max_value,
-        min_angle=180.0 + (360.0 - sweep) / 2,
-        max_angle=180.0 - (360.0 - sweep) / 2,
+        min_angle=(180.0 + (360.0 - sweep) / 2 + offset) % 360.0,
+        max_angle=(180.0 - (360.0 - sweep) / 2 + offset) % 360.0,
     )
 
     if rng.random() < 0.8:  # light face, dark print
@@ -206,6 +243,7 @@ def sample_spec(rng: np.random.Generator) -> DialSpec:
         needle_tail=float(rng.uniform(0.0, 0.25)),
         needle_width=float(rng.uniform(0.025, 0.06)),
         hub_radius=float(rng.uniform(0.04, 0.09)),
+        start_label=start_label,
     )
 
 
@@ -332,8 +370,20 @@ def render_dial(spec: DialSpec, value: float, size: int = 512) -> RenderedDial:
         font_size = max(1, int(font_size * 0.8 * spacing / widest))
     number_font = _font(font_size)
     for tick_value, text in numbers:
-        anchor = to_canvas(polar(scale.value_to_angle(tick_value), number_radius))
-        draw.text(anchor, text, font=number_font, fill=spec.ink_color, anchor="mm")
+        x, y = to_canvas(polar(scale.value_to_angle(tick_value), number_radius))
+        start = tick_value == scale.min_value
+        if not start or spec.start_label == "number":
+            draw.text((x, y), text, font=number_font, fill=spec.ink_color, anchor="mm")
+        elif spec.start_label == "box":
+            w, h = 0.9 * font_size, 0.55 * font_size
+            draw.rectangle(
+                (x - w / 2, y - h / 2, x + w / 2, y + h / 2),
+                outline=spec.ink_color,
+                width=max(1, round(0.08 * font_size)),
+            )
+        elif spec.start_label == "dot":
+            r = 0.15 * font_size
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=spec.ink_color)
 
     unit_font = _font(max(1, round(spec.number_size * 1.1 * face * ss)))
     unit_anchor = to_canvas((center[0], center[1] + spec.unit_offset * face))
@@ -387,5 +437,5 @@ def render_random(
 ) -> RenderedDial:
     """Sample a spec and a value from ``seed`` and render them."""
     rng = np.random.default_rng(seed)
-    spec = sample_spec(rng)
+    spec = sample_spec(rng, variety_rng(seed))
     return render_dial(spec, sample_value(spec.scale, rng, out_of_range), size)
