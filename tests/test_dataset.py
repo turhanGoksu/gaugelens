@@ -66,6 +66,7 @@ def test_dataset_records_how_it_was_made(tmp_path) -> None:
     metadata = json.loads((out / "dataset.json").read_text())
     assert metadata["seeds"] == [100_000_000, 100_000_004]
     assert metadata["generator_revision"] == 2
+    assert metadata["config"]["variety"] is False
     assert metadata["background_photos"]
     assert all(background_split(n) == "dev" for n in metadata["background_photos"])
 
@@ -83,3 +84,10 @@ def test_cli_generates_a_dataset(tmp_path, capsys) -> None:
     assert main(args) == 0
     assert len(_read(out)) == 3
     assert "3 train scenes" in capsys.readouterr().out
+
+
+def test_cli_variety_flag_reaches_the_dataset(tmp_path) -> None:
+    out = tmp_path / "varied"
+    args = ["generate", str(out), "--split", "train", "--count", "2", "--size", "96"]
+    assert main([*args, "--variety"]) == 0
+    assert json.loads((out / "dataset.json").read_text())["config"]["variety"] is True

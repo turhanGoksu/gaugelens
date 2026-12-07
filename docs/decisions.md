@@ -334,3 +334,29 @@ The following are reported but do not decide: the 32 Aalborg frames, the stabili
 - `dataset.json` records the generator revision.
 
 **Measure:** as in D18. That is MeasureBench within 2% FS, the share of `ok` readings more than 2% FS off, and the subset with an inferred end; the round-1 model is the reference. The dev set was used to find the causes. The changes target kinds of dial, not the 97 photos.
+
+**Outcome (2026-12-07): worse on every measure; the round-1 model stays Design A.**
+
+| MeasureBench, within 2% FS | Round 1 (D18) | Round 2 |
+|---|---|---|
+| All 97 | **51.5%** | 47.4% |
+| Inferred end | **25.6%** | 15.4% |
+| Blood pressure gauges | **23.5%** | 11.8% |
+| Pressure gauges | **57.5%** | 55.0% |
+| In-range needles called off-scale | **3.1%** | 9.3% |
+| `ok` but >2% FS off | 44.3% | 42.3% |
+
+The 25 Aalborg frames read 96.0% within 2% FS both times. Round 2 trained for 180 minutes and stopped at the cap; round 1 had stopped improving at 153 minutes.
+
+- **The ends left the bottom of the dial.** On upright photos, round 2 often put the min or max mark on a number in the middle of the scale, for example on 120 and 210 of a blood pressure gauge. That gave new gross errors on photos round 1 had read within 1% FS.
+  - Most real photos show an upright dial with its ends at the bottom.
+  - Crops turned by any angle and scales turned within the face took that cue away.
+  - Nothing replaced it: the model did not learn to find the ends by reading the numbers.
+- **The blood pressure offset stayed.** The model still puts 0 on the printed 20. The synthetic box replaced the number but kept the tick. A real gauge has the box and no tick there, so the synthetic dial did not match what it was meant to imitate.
+- **Three changes were made at once.** A few tyre gauges read better, for example `pressure_gauge_83` from 8.5% to 1.2% FS off, but which change helped cannot be told apart.
+
+**What changed in the code:**
+- The variety of revision 2 is optional and off by default (`--variety`, `DatasetConfig.variety`). Without it, every seed draws what revision 1 drew; this was checked on 60 synthetic dev seeds, labels and JPEG bytes.
+- Training crops turn by up to 30° again.
+
+A later round should change one thing at a time and judge it on the same measures. Each round also spends the small dev set again (D14), so their number should stay small.

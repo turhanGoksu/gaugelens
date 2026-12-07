@@ -26,7 +26,7 @@ def test_same_seed_renders_identical_dial() -> None:
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_labeled_keypoints_read_back_the_labeled_value(seed) -> None:
-    labels = render_random(seed).labels
+    labels = render_random(seed, variety=True).labels
     scale = GaugeScale(
         min_value=labels.min_value,
         max_value=labels.max_value,
@@ -158,3 +158,13 @@ def test_unprinted_start_changes_only_the_start(start) -> None:
     cx, cy = rendered.labels.center
     anchor = np.array([cy - radius * math.cos(a), cx + radius * math.sin(a)])
     assert np.hypot(*(changed - anchor).T).max() < 0.25 * face
+
+
+def test_variety_is_off_by_default() -> None:
+    def symmetric(labels) -> bool:
+        a = point_to_angle(labels.center, labels.min_mark)
+        b = point_to_angle(labels.center, labels.max_mark)
+        return math.isclose(a + b, 360.0, abs_tol=1e-6)
+
+    assert all(symmetric(render_random(s).labels) for s in range(100))
+    assert not all(symmetric(render_random(s, variety=True).labels) for s in range(100))

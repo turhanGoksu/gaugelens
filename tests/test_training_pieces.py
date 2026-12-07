@@ -187,13 +187,11 @@ def test_detection_check_compares_the_best_detection() -> None:
     assert common.detection_check(empty, want)["top1_diff"] == math.inf
 
 
-def test_half_the_training_crops_turn_any_amount() -> None:
+def test_training_crops_turn_at_most_30_degrees() -> None:
     rng = random.Random(0)
     angles = []
-    for _ in range(2000):
+    for _ in range(500):
         m = preprocess.crop_matrix([0, 0, 100, 100], rng)
         angles.append(math.degrees(math.atan2(m[0, 1], m[0, 0])))
-    large = sum(abs(a) > 30 for a in angles) / len(angles)
-    # Half the crops turn by up to 180 degrees; 5/6 of those go past 30.
-    assert large == pytest.approx(0.5 * 5 / 6, abs=0.04)
-    assert max(abs(a) for a in angles) > 170
+    assert max(abs(a) for a in angles) <= 30.0
+    assert max(abs(a) for a in angles) > 25.0

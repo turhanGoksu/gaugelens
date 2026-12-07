@@ -319,11 +319,13 @@ def render_scene(
     width: int = 640,
     height: int = 640,
     out_of_range: float = 0.1,
+    variety: bool = False,
 ) -> Scene:
     """Sample a dial, a value, shooting conditions and a background from
-    ``seed`` and render the scene."""
+    ``seed`` and render the scene. ``variety`` adds the dial kinds of
+    revision 2 (D19), which are off by default."""
     rng = np.random.default_rng(seed)
-    spec = sample_spec(rng, variety_rng(seed))
+    spec = sample_spec(rng, variety_rng(seed) if variety else None)
     value = sample_value(spec.scale, rng, out_of_range)
     params = sample_capture(rng, width, height)
     # Render the dial near its final size, so the warp barely rescales it.

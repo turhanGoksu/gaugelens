@@ -30,9 +30,10 @@ StartLabel = Literal["number", "blank", "box", "dot"]
 GENERATOR_REVISION = 2
 """Raised whenever the same seed starts drawing a different scene.
 
-Revision 2 (D19) leaves the first number out on some dials and turns the
-scale within the face on others. Those choices come from their own stream
-(``variety_rng``), so a seed's other properties did not change."""
+Revision 2 (D19) can leave the first number out on some dials and turn the
+scale within the face on others. This variety is off by default: training
+with it read the dev set worse (D19). It comes from its own stream
+(``variety_rng``), so without it a seed draws exactly what revision 1 drew."""
 
 _SUPERSAMPLE = 3
 
@@ -433,9 +434,9 @@ def render_dial(spec: DialSpec, value: float, size: int = 512) -> RenderedDial:
 
 
 def render_random(
-    seed: int, size: int = 512, out_of_range: float = 0.1
+    seed: int, size: int = 512, out_of_range: float = 0.1, variety: bool = False
 ) -> RenderedDial:
     """Sample a spec and a value from ``seed`` and render them."""
     rng = np.random.default_rng(seed)
-    spec = sample_spec(rng, variety_rng(seed))
+    spec = sample_spec(rng, variety_rng(seed) if variety else None)
     return render_dial(spec, sample_value(spec.scale, rng, out_of_range), size)

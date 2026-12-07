@@ -42,6 +42,8 @@ class DatasetConfig:
     backgrounds: str | None = None
     """Folder of background photos; None means procedural backgrounds only."""
     photo_probability: float = 0.7
+    variety: bool = False
+    """The optional dial kinds of generator revision 2 (D19)."""
 
     @property
     def seeds(self) -> range:
@@ -70,7 +72,12 @@ def _pool(config: DatasetConfig) -> BackgroundPool:
 def _render_one(job: tuple[int, str, DatasetConfig]) -> dict[str, Any]:
     seed, out_dir, config = job
     scene = render_scene(
-        seed, _pool(config), config.width, config.height, config.out_of_range
+        seed,
+        _pool(config),
+        config.width,
+        config.height,
+        config.out_of_range,
+        config.variety,
     )
     name = f"images/{seed:09d}.jpg"
     scene.image.save(Path(out_dir) / name, quality=JPEG_QUALITY)

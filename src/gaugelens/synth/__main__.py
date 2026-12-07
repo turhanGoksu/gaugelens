@@ -33,6 +33,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     generate.add_argument("--out-of-range", type=float, default=0.1)
     generate.add_argument("--backgrounds", default=None, help="folder of photos")
     generate.add_argument("--workers", type=int, default=1)
+    generate.add_argument(
+        "--variety",
+        action="store_true",
+        help="add the optional dial kinds of revision 2 (D19)",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "download-backgrounds":
@@ -49,6 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         height=args.size,
         out_of_range=args.out_of_range,
         backgrounds=args.backgrounds,
+        variety=args.variety,
     )
     start = time.perf_counter()
     write_dataset(args.out, config, workers=args.workers)

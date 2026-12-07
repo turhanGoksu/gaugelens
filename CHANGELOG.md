@@ -83,8 +83,11 @@ A released version is never changed: fixes ship as a new version.
   - a Kaggle notebook (`notebooks/design_a_kaggle.ipynb`);
   - `python -m evaluation.run_dev ... --method way1|way2|way3` reads the
     ONNX files on CPU.
-- Synthetic generator revision 2 (D19): some dials print no number at the min
-  mark (blank, box or dot), and some turn their scale within the face. These
-  choices use their own random stream, so a seed without them renders as
-  before; `dataset.json` records the revision. Heatmap training crops now
-  turn by any angle half the time.
+- Synthetic generator revision 2 (D19), with optional variety (`--variety`,
+  off by default):
+  - with it, some dials print no number at the min mark (a blank, a box or
+    a dot), and some turn their scale within the face;
+  - without it, every seed renders exactly as in revision 1;
+  - `dataset.json` records the revision and the setting.
+  Training with the variety, plus crops turned by any angle, read the dev
+  set worse, so neither is the default.

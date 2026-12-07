@@ -47,12 +47,9 @@ def crop_matrix(box: list[float], rng: random.Random | None = None) -> np.ndarra
         side *= rng.uniform(0.9, 1.15)
         cx += rng.uniform(-0.06, 0.06) * side
         cy += rng.uniform(-0.06, 0.06) * side
-        # Half the crops turn a little, half any amount: photos are taken at
-        # any angle, and a dial upside down must not read as upright (D19).
-        if rng.random() < 0.5:
-            angle = rng.uniform(-180.0, 180.0)
-        else:
-            angle = rng.uniform(-30.0, 30.0)
+        # Up to 30 degrees. Turning half the crops by any angle took away
+        # what most real photos share, an upright dial, and read worse (D19).
+        angle = rng.uniform(-30.0, 30.0)
     m = cv2.getRotationMatrix2D((cx, cy), angle, CROP / side)
     m[0, 2] += CROP / 2 - cx
     m[1, 2] += CROP / 2 - cy
