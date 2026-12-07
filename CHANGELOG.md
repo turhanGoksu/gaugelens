@@ -91,3 +91,5 @@ A released version is never changed: fixes ship as a new version.
   - `dataset.json` records the revision and the setting.
   Training with the variety, plus crops turned by any angle, read the dev
   set worse, so neither is the default.
+- Design A reports `low_confidence` when a heatmap peak is below 0.54 (D20).
+  Readings keep their value, and the reader records the four peaks.

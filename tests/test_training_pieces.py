@@ -195,3 +195,23 @@ def test_training_crops_turn_at_most_30_degrees() -> None:
         angles.append(math.degrees(math.atan2(m[0, 1], m[0, 0])))
     assert max(abs(a) for a in angles) <= 30.0
     assert max(abs(a) for a in angles) > 25.0
+
+
+def test_a_weak_heatmap_peak_makes_a_reading_low_confidence(monkeypatch) -> None:
+    def at(angle):
+        t = math.radians(angle)
+        return [200 + 100 * math.sin(t), 200 - 100 * math.cos(t)]
+
+    points = {"center": [200, 200], "tip": at(0), "min": at(225), "max": at(135)}
+    dial = {
+        "box": [100, 100, 300, 300],
+        "score": 0.9,
+        "points": points,
+        "peaks": {"center": 0.9, "tip": 0.9, "min": 0.4, "max": 0.95},
+    }
+    monkeypatch.setattr(readers, "find", lambda way, image, models: dial)
+    r = readers.read("way2", np.zeros((1, 1, 3)), 0.0, 10.0, Path("."))
+    assert r["status"] == "low_confidence" and r["value"] == pytest.approx(5.0)
+    assert r["notes"] == ["uncertain min (heatmap peak 0.40)"]
+    dial["peaks"]["min"] = 0.8
+    assert readers.read("way2", np.zeros((1, 1, 3)), 0, 10, Path("."))["status"] == "ok"

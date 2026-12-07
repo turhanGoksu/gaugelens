@@ -19,9 +19,13 @@ import onnxruntime as ort
 
 from gaugelens.points import GaugePoints, read_points
 from training import preprocess
-from training.decode import POINTS, detector_dials
+from training.decode import POINTS, detector_dials, heatmap_peaks
 
 WAYS = ("way1", "way2", "way3")
+# Way 2 (D20): a reading is low_confidence when any heatmap peaks below this.
+# Chosen on MeasureBench by a rule fixed beforehand: catch the most readings
+# more than 2% FS off while flagging at most 10% of the right ones.
+LOW_PEAK = 0.54
 
 
 @cache
@@ -46,11 +50,19 @@ def detector_dials_onnx(image: np.ndarray, models: Path) -> list[dict[str, Any]]
     return detector_dials(scores[0], boxes[0], w, h)
 
 
-def heatmap_points(image: np.ndarray, box: list[float], models: Path) -> dict[str, Any]:
+def heatmap_points(
+    image: np.ndarray, box: list[float], models: Path
+) -> tuple[dict[str, Any], dict[str, float]]:
+    """The four points in image pixels, and each heatmap's peak value: how
+    sure the model is of that point (a target peak is 1)."""
     m = preprocess.crop_matrix(box)
     x = preprocess.crop_input(preprocess.crop(image, m))[None]
     (heatmaps,) = session(_file(models, "way2")).run(None, {"image": x})
-    return preprocess.points_from_heatmaps(heatmaps[0], m)
+    peaks = {
+        key: peak
+        for key, (_, _, peak) in zip(POINTS, heatmap_peaks(heatmaps[0]), strict=True)
+    }
+    return preprocess.points_from_heatmaps(heatmaps[0], m), peaks
 
 
 def kprcnn_dial(image: np.ndarray, models: Path) -> dict[str, Any] | None:
@@ -80,7 +92,8 @@ def find(way: str, image: np.ndarray, models: Path) -> dict[str, Any] | None:
         return None
     dial = dials[0]
     if way == "way2":
-        dial = dial | {"points": heatmap_points(image, dial["box"], models)}
+        points, peaks = heatmap_points(image, dial["box"], models)
+        dial = dial | {"points": points, "peaks": peaks}
     return dial
 
 
@@ -92,6 +105,8 @@ def read(
     if dial is None:
         return {"status": "unreadable", "value": None, "notes": ["no dial found"]}
     found = {"box": dial["box"], "points": dial["points"], "score": dial["score"]}
+    if "peaks" in dial:
+        found["peaks"] = dial["peaks"]
     missing = [key for key in POINTS if dial["points"].get(key) is None]
     if missing:
         notes = [f"not found: {', '.join(missing)}"]
@@ -108,4 +123,9 @@ def read(
     except ValueError as error:
         return {"status": "unreadable", "value": None, "notes": [str(error)]} | found
     status = "ok" if reading.position == "in_range" else reading.position
-    return {"status": status, "value": reading.value, "notes": []} | found
+    notes = []
+    weakest = min(dial.get("peaks", {}).items(), key=lambda kv: kv[1], default=None)
+    if status == "ok" and weakest is not None and weakest[1] < LOW_PEAK:
+        status = "low_confidence"
+        notes = [f"uncertain {weakest[0]} (heatmap peak {weakest[1]:.2f})"]
+    return {"status": status, "value": reading.value, "notes": notes} | found

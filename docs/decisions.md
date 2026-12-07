@@ -360,3 +360,31 @@ The 25 Aalborg frames read 96.0% within 2% FS both times. Round 2 trained for 18
 - Training crops turn by up to 30° again.
 
 A later round should change one thing at a time and judge it on the same measures. Each round also spends the small dev set again (D14), so their number should stay small.
+
+## D20 — Design A says `low_confidence` when a heatmap peak is weak (2026-12-07)
+
+**Decision:** Way 2 reports `low_confidence` instead of `ok` when the weakest of its four heatmap peaks is below 0.54; the value is still given. A peak is the model's own certainty about a point; the target peak in training is 1.
+
+**How it was chosen:** these rules were written down before any threshold was computed.
+- **Candidates:** the detector's dial score; the heatmap peaks (the weakest, and each point's own); and four geometric checks. The checks were the scale's sweep, the ratio of the two marks' distances from the pivot, the tip's distance against the marks', and the pivot's offset from the box centre.
+- **Selection:** the threshold that flags the most MeasureBench readings more than 2% FS off, while flagging at most 10% of the right ones.
+- **Check:** the chosen rule must also flag at most 10% of the right readings on synthetic dev and on Aalborg.
+- **Size:** at most two signals, since MeasureBench gives only 43 wrong and 50 right `ok` readings.
+
+| Rule (best threshold) | Wrong flagged, MeasureBench | Right flagged, MeasureBench | Right flagged, synthetic dev | Right flagged, Aalborg |
+|---|---|---|---|---|
+| Min mark's peak < 0.62 | 13 of 43 | 10% | 0% | 0% |
+| **Weakest peak < 0.54** | **18 of 43** | **8%** | **0%** | **0%** |
+| Sweep more than 20° from 270° | 25 of 43 | 10% | 40% | 0% |
+
+The sweep rule fails the check. It mostly asks whether a dial is a blood pressure gauge, since those sweep about 310° and most of them read wrong (D19). It would also flag every right reading on a 240° or 300° scale. The other geometric checks separated right from wrong barely better than chance (AUC 0.45–0.54 on MeasureBench).
+
+**Effect:**
+- On MeasureBench, `ok` readings more than 2% FS off fall from 44.3% to 25.8%; for pressure gauges, from 38.8% to 18.8%.
+- 4 of the 50 right readings become `low_confidence`.
+- Within 2% FS stays 51.5%, because a `low_confidence` reading keeps its value.
+- No reading becomes `low_confidence` among the Aalborg frames, the 914 in-range synthetic dev dials, or the 3,186 still-needle frames.
+
+**Limits:**
+- Systematic errors stay `ok`. On blood pressure gauges the model is sure of the wrong tick, so its peaks are high.
+- The threshold was chosen from three rules on 93 readings. The test set will show how it holds.
