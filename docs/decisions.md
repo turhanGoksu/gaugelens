@@ -388,3 +388,31 @@ The sweep rule fails the check. It mostly asks whether a dial is a blood pressur
 **Limits:**
 - Systematic errors stay `ok`. On blood pressure gauges the model is sure of the wrong tick, so its peaks are high.
 - The threshold was chosen from three rules on 93 readings. The test set will show how it holds.
+
+## D21 — The edge margin stays 1% FS (2026-12-07)
+
+**Decision:** a needle up to 1% FS beyond an end mark reads as that end mark; beyond that, it is `below_range` or `above_range` (D4). This settles the protocol's open item on the edge margin.
+
+**How it was chosen:** these rules were written down before the counts.
+- **Candidates:** 0%, 0.5%, 1%, 1.5%, 2% and 3% FS.
+- **Measure:** status errors with Design A (D18). An error is an in-range needle called off-scale, or an off-scale needle called in range or put on the wrong side.
+- **Sets:** MeasureBench (96 readable), the 32 labeled Aalborg frames, and synthetic dev (1,000).
+- **Choice:** the fewest errors wins; on a tie, the provisional 1% stays.
+- **Not counted:** the 3,186 still-needle frames. They are four gauges, so their frames would outvote everything else (D13); they are reported only.
+- **No retraining:** each margin was applied to the points Design A had already found.
+
+| Margin | MeasureBench: in range called off-scale | Aalborg: false / missed | Synthetic: false / missed | Errors |
+|---|---|---|---|---|
+| 0% | 5 | 1 / 0 | 5 / 0 | 11 |
+| 0.5% | 5 | 1 / 0 | 0 / 0 | 6 |
+| **1%** | **3** | **1 / 1** | **0 / 0** | **5** |
+| 1.5% | 3 | 1 / 2 | 0 / 0 | 6 |
+| 2% | 2 | 1 / 2 | 0 / 2 | 7 |
+| 3% | 1 | 0 / 4 | 0 / 12 | 17 |
+
+- **A smaller margin** turns needles resting on zero into `below_range`, because the reader's angle is a little off.
+- **A larger margin** misses needles that are really past an end.
+- **The difference is small.** Between 0.5% and 1% it is one reading, which is why the rule had to be fixed in advance.
+- **Still-needle frames (reported only):** man4, man5 and man6 keep the right status at every margin up to 2%. man7's needle rests about 0.8% FS below zero, a label marked `sure: no` (D15). It gets `below_range` in all its frames at 0.5%, in 64% of them at 1%, and in 30.5% at 1.5%.
+
+The guideline labels a needle off-scale once it is past the mark by more than its own width (labeling guideline, section 4). The 1% margin lets the reader's error absorb about the same distance.

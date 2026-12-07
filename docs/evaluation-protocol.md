@@ -82,7 +82,7 @@ gauges, and a 95% confidence interval.
 
 ## Open items
 
-- **open:** the final edge margin (D4). It is chosen on the dev set; the
-  provisional value is 1% FS.
+- **settled:** the edge margin is 1% FS (D21), chosen on the dev set by a
+  rule written before the counts.
 - **open:** the release gate, meaning what the default design must reach on
   the test set to be released as non-experimental.

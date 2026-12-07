@@ -23,9 +23,9 @@ from typing import Literal
 ScalePosition = Literal["in_range", "below_range", "above_range"]
 
 DEFAULT_EDGE_MARGIN = 0.01
-"""Provisional: a needle up to 1% of full scale beyond an end mark counts as
-measurement noise and is clamped to that mark. The final value is chosen on
-the dev set together with the tolerances (docs/decisions.md, D4)."""
+"""A needle up to 1% of full scale beyond an end mark counts as measurement
+noise and is clamped to that mark (docs/decisions.md, D4). The value was
+chosen on the dev set (D21)."""
 
 
 def _normalize(angle: float) -> float:
