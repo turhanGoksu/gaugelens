@@ -36,6 +36,9 @@ dependencies = [
 # Synthetic gauge generator (gaugelens.synth). Pillow's built-in font
 # (Aileron, CC0) draws the scale numbers.
 synth = ["pillow>=10.1"]
+# Design B (gaugelens.foundation, D22): Grounding DINO and SAM 2.1 through
+# transformers. PyTorch is BSD-3-Clause, transformers and both models Apache-2.0.
+foundation = ["torch>=2.4", "transformers>=4.56", "pillow>=10.1"]
 
 [project.urls]
 Repository = "https://github.com/turhanGoksu/gaugelens"

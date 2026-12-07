@@ -8,6 +8,7 @@
 
 ``way1`` ... ``way3`` are the ONNX files of D17's three ways, read on CPU by
 ``training/readers.py`` from ``--models`` (default ``models/design_a``).
+``b`` is Design B (``gaugelens.foundation``); it needs the ``foundation`` extra.
 
 A folder is a synthetic set with ``labels.jsonl``; a name is one of the real
 dev sets in ``evaluation/real_dev.py``. Predictions go to
@@ -83,8 +84,35 @@ def _read_design_a(way: str, batch: list[Label]) -> list[dict[str, Any]]:
     return predictions
 
 
+_foundation = None
+
+
+def _read_b(batch: list[Label]) -> list[dict[str, Any]]:
+    """Design B (D22): Grounding DINO and SAM 2.1, loaded once per process."""
+    global _foundation
+    if _foundation is None:
+        import torch
+
+        from gaugelens.foundation import FoundationReader
+
+        torch.set_num_threads(2)
+        _foundation = FoundationReader()
+    from gaugelens.foundation import _as_dict
+
+    predictions = []
+    for label, image in zip(batch, _images(batch), strict=True):
+        start = time.perf_counter()
+        reading = _foundation.read(image, label["min_value"], label["max_value"])
+        predictions.append(
+            {"image": label["image"], "seconds": time.perf_counter() - start}
+            | _as_dict(reading)
+        )
+    return predictions
+
+
 METHODS = {
     "a0": _read_a0,
+    "b": _read_b,
     "way1": partial(_read_design_a, "way1"),
     "way2": partial(_read_design_a, "way2"),
     "way3": partial(_read_design_a, "way3"),

@@ -416,3 +416,39 @@ The sweep rule fails the check. It mostly asks whether a dial is a blood pressur
 - **Still-needle frames (reported only):** man4, man5 and man6 keep the right status at every margin up to 2%. man7's needle rests about 0.8% FS below zero, a label marked `sure: no` (D15). It gets `below_range` in all its frames at 0.5%, in 64% of them at 1%, and in 30.5% at 1.5%.
 
 The guideline labels a needle off-scale once it is past the mark by more than its own width (labeling guideline, section 4). The 1% margin lets the reader's error absorb about the same distance.
+
+## D22 — Design B: foundation models without training read real dials poorly (2026-12-07)
+
+**Decision:** Design B is `gaugelens.foundation`, as it stands now; it is not tuned further.
+- Grounding DINO tiny finds the dial from the text "a pressure gauge".
+- SAM 2.1 small outlines the face, and the face's ellipse is stretched into a circle.
+- SAM 2.1, prompted on two rings of points around the centre, outlines the needle. The needle is the long, thin candidate that passes the centre; its tip is its far end along its axis.
+- The scale ends border the widest empty arc of the tick ring. The ring's radius is found per dial, as the radius where print alternates most often with the face.
+- Both models are Apache-2.0, through the `foundation` extra.
+
+**How it was built:**
+- The thresholds were set from the parts' geometry before any run: dial score 0.3, needle reach and thinness, gap length 30–200°, and a second gap at 0.7 of the widest making the ends unsure.
+- Two design faults were found on 8 MeasureBench photos and fixed:
+  - the largest SAM mask was the whole gauge with its bezel, not the face;
+  - a single prompt at the centre outlined the hub, not the needle.
+- The tick ring's radius and the needle's thinness were then developed on synthetic scenes only.
+- After that, MeasureBench and Aalborg were each read once.
+
+**Results:**
+
+| | Within 2% FS | `ok` but >2% FS off | Abstained |
+|---|---|---|---|
+| Synthetic dev, 36 in-range of 40 | 58.3% | 19.4% | 22.2% |
+| MeasureBench, 97 | 3.1% | 22.7% | 60.8% |
+| Aalborg, 25 in-range frames | 16.0% | 4.0% | 68.0% |
+
+For comparison, Design A reads 51.5% of MeasureBench and 96.0% of the Aalborg frames within 2% FS (D18, D20); A0 reads 3.1% of MeasureBench.
+
+**Why so far below Design A:**
+- **The scale ends.** On MeasureBench, B gives up on 55 photos because it finds no plausible gap, or more than one. Numbers, glare, logos and second scales break the tick ring of real dials. A0 fell at the same step (D9); B inherits its idea, with better masks underneath.
+- **What foundation models already do:** they find the dial and the needle well.
+- **What needs training:** knowing where a scale starts and ends, which is what Design A's heatmaps learned.
+
+**Cost:** about 7.5 s per image on one CPU process (Apple M3), against 0.4 s for Design A. Most of it goes to Grounding DINO and to SAM's 72 needle prompts.
+
+**Not run:** the 3,186 still-needle frames, which would take hours at this speed.

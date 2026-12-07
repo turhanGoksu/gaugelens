@@ -94,3 +94,7 @@ A released version is never changed: fixes ship as a new version.
 - Design A reports `low_confidence` when a heatmap peak is below 0.54 (D20).
   Readings keep their value, and the reader records the four peaks.
 - The edge margin is settled at 1% FS (D21), chosen on the dev set.
+- Design B (`gaugelens.foundation`, `foundation` extra, D22): Grounding DINO
+  finds the dial and SAM 2.1 the face and needle, with no training; the scale
+  ends come from the widest gap in the tick ring.
+  `python -m evaluation.run_dev ... --method b` runs it.
