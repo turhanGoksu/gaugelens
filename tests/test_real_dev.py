@@ -23,7 +23,7 @@ def test_measurebench_keeps_eligible_rows_with_their_interval(tmp_path) -> None:
     write(tmp_path / "img" / "manifest.jsonl", "\n".join(map(json.dumps, manifest)))
     write(
         tmp_path / "lab" / "labels.csv",
-        "id,eligible,min,max,inferred_end,reading_index\na,yes,0,10,yes,1\nb,no,,,,\n",
+        "id,eligible,min,max,unit,inferred_end,reading_index\na,yes,0,10,bar,yes,1\nb,no,,,,,\n",
     )
     [label] = real_dev.load_measurebench(tmp_path / "img", tmp_path / "lab")
     assert label["interval"] == [2.0, 2.5]
@@ -35,9 +35,9 @@ def test_measurebench_keeps_eligible_rows_with_their_interval(tmp_path) -> None:
 def test_aalborg_off_scale_labels_have_no_value(tmp_path) -> None:
     write(
         tmp_path / "lab" / "labels.csv",
-        "id,gauge,min,max,status,value,sure\n"
-        "g_f00001,g,0,6,value,1.5,yes\n"
-        "g_f00002,g,0,6,below_range,,no\n",
+        "id,gauge,min,max,unit,status,value,sure\n"
+        "g_f00001,g,0,6,bar,value,1.5,yes\n"
+        "g_f00002,g,0,6,bar,below_range,,no\n",
     )
     with pytest.raises(SystemExit, match="evaluation.aalborg frames"):
         real_dev.load_aalborg(tmp_path, tmp_path / "lab")
@@ -58,13 +58,15 @@ def static_setup(tmp_path, rows: str):
         tmp_path / "lab" / "videos.csv",
         f"gauge,file,sha256,frames\ng,g.avi,{digest},4\n",
     )
-    write(tmp_path / "lab" / "labels.csv", "id,gauge,min,max,status,value\n" + rows)
+    write(
+        tmp_path / "lab" / "labels.csv", "id,gauge,min,max,unit,status,value\n" + rows
+    )
 
 
 def test_static_gauge_label_holds_for_every_frame(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(real_dev, "STATIC_GAUGES", ("g",))
     static_setup(
-        tmp_path, "g_f00000,g,-1,1.5,value,0.08\ng_f00003,g,-1,1.5,value,0.09\n"
+        tmp_path, "g_f00000,g,-1,1.5,bar,value,0.08\ng_f00003,g,-1,1.5,bar,value,0.09\n"
     )
     labels = real_dev.load_aalborg_static(tmp_path, tmp_path / "lab")
     assert [lab["frame"] for lab in labels] == [0, 1, 2, 3]
@@ -74,7 +76,9 @@ def test_static_gauge_label_holds_for_every_frame(tmp_path, monkeypatch) -> None
 
 def test_static_gauge_with_disagreeing_labels_is_refused(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(real_dev, "STATIC_GAUGES", ("g",))
-    static_setup(tmp_path, "g_f00000,g,0,6,value,0\ng_f00003,g,0,6,below_range,\n")
+    static_setup(
+        tmp_path, "g_f00000,g,0,6,bar,value,0\ng_f00003,g,0,6,bar,below_range,\n"
+    )
     with pytest.raises(ValueError, match="disagree"):
         real_dev.load_aalborg_static(tmp_path, tmp_path / "lab")
 

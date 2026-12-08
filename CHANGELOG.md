@@ -98,3 +98,9 @@ A released version is never changed: fixes ship as a new version.
   finds the dial and SAM 2.1 the face and needle, with no training; the scale
   ends come from the widest gap in the tick ring.
   `python -m evaluation.run_dev ... --method b` runs it.
+- Design C (`gaugelens.vlm`, `vlm` extra, D23): a vision-language model reads
+  the gauge from a question that gives the range, and answers in JSON.
+  Qwen3.5-9B runs on a GPU (`notebooks/design_c_kaggle.ipynb`); Gemini's
+  free tier is a reference, sent public dev photos only.
+  `run_dev ... --method c` / `gemini` run them; `c_auto` / `gemini_auto`
+  ask without the range.

@@ -452,3 +452,32 @@ For comparison, Design A reads 51.5% of MeasureBench and 96.0% of the Aalborg fr
 **Cost:** about 7.5 s per image on one CPU process (Apple M3), against 0.4 s for Design A. Most of it goes to Grounding DINO and to SAM's 72 needle prompts.
 
 **Not run:** the 3,186 still-needle frames, which would take hours at this speed.
+
+## D23 — Design C: a vision-language model reads the gauge (2026-12-08)
+
+**Decision:** Design C is `gaugelens.vlm`. A vision-language model (VLM) gets the photo and a question, and answers in JSON.
+- **Main candidate: Qwen3.5-9B** (`Qwen/Qwen3.5-9B`, Apache-2.0). It is open, so it could ship with the library. It needs a GPU: about 19 GB in float16, run on Kaggle's two T4s (`notebooks/design_c_kaggle.ipynb`).
+- **Reference: Gemini Flash, free tier**, run on the author's machine with the author's own key. It is closed, so the library cannot ship it; it only shows how far a strong closed VLM gets.
+- The free tier may use what it is sent to improve Google's products. So it gets public dev photos only (MeasureBench and Aalborg): never the test set, never our labels. The key goes in a header, never in a URL.
+- No other paid or closed API is used (project rule).
+
+**The question** (`vlm.question`):
+- It gives the scale's range and unit, as the v0.1 API does (D1), and asks for the needle's value.
+- It asks for `below_range` / `above_range` past the scale's ends, and `unreadable` when the model cannot read.
+- The answer must be JSON only: `{"status": ..., "value": ...}`.
+- Qwen runs greedy, without its thinking mode, with at most 96 new tokens. Gemini runs at temperature 0 with a JSON response type.
+- Photos are shrunk to at most 1024 px on the long side.
+
+**Turning the answer into a reading** (`vlm.parse`), the same rules for both models:
+- No JSON, an unknown status, or `ok` without a number → `unreadable`.
+- A status other than `ok` is kept, with the note "as the model said".
+- A value past an end by more than the edge margin (1% FS, D21) → `below_range` / `above_range`. Within the margin, it is clamped to the end.
+- The model has no heatmap peaks, so Design C never says `low_confidence`.
+
+**Also run, for information only:** `c_auto` and `gemini_auto` ask without the range. The model reads the scale's ends and unit too. This is how MeasureBench scores VLMs; v0.1 does not offer it.
+
+**What to expect:**
+- MeasureBench's paper reports the best VLM, Gemini 2.5 Pro, at about 31.5% on real dials, and Qwen3-VL-8B at about 15%. Those runs did not give the range.
+- MeasureBench is public, so a VLM may have seen its photos in training. A high score there may overstate it. Aalborg's frames are less likely to have been seen.
+
+**Measured:** the same `run_dev` metrics as A, A0 and B, on MeasureBench (97) and the labeled Aalborg frames (32). Results are added to this entry. The Qwen latency is on two T4 GPUs, not one CPU process, so it is not comparable with A's 0.4 s.

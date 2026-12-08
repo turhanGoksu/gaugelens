@@ -9,6 +9,10 @@
 ``way1`` ... ``way3`` are the ONNX files of D17's three ways, read on CPU by
 ``training/readers.py`` from ``--models`` (default ``models/design_a``).
 ``b`` is Design B (``gaugelens.foundation``); it needs the ``foundation`` extra.
+``c`` and ``c_auto`` are Design C with Qwen (``GAUGELENS_QWEN``, on a GPU),
+with and without the range in the question; ``gemini`` and ``gemini_auto``
+ask Gemini's free tier (``GAUGELENS_GEMINI``, ``GEMINI_API_KEY``), as a
+reference, with public dev photos only (D23).
 
 A folder is a synthetic set with ``labels.jsonl``; a name is one of the real
 dev sets in ``evaluation/real_dev.py``. Predictions go to
@@ -110,9 +114,64 @@ def _read_b(batch: list[Label]) -> list[dict[str, Any]]:
     return predictions
 
 
+_vlms: dict[str, Any] = {}
+
+
+def _vlm(kind: str):
+    """One model per process. Qwen runs on the GPU; Gemini is a web API."""
+    if kind not in _vlms:
+        from gaugelens import vlm
+
+        if kind == "qwen":
+            _vlms[kind] = vlm.QwenVLM(
+                os.environ.get("GAUGELENS_QWEN", vlm.QWEN_MODEL),
+                os.environ.get("GAUGELENS_QWEN_DTYPE", "float16"),
+            )
+        else:
+            _vlms[kind] = vlm.GeminiVLM(
+                os.environ.get("GAUGELENS_GEMINI", "gemini-flash-latest")
+            )
+    return _vlms[kind]
+
+
+def _read_c(kind: str, known_range: bool, batch: list[Label]) -> list[dict[str, Any]]:
+    """Design C (D23): a VLM asked for the reading, with or without the range."""
+    from gaugelens.vlm import read_with
+
+    model = _vlm(kind)
+    predictions = []
+    for label, image in zip(batch, _images(batch), strict=True):
+        start = time.perf_counter()
+        reading = read_with(
+            model,
+            image,
+            label["min_value"],
+            label["max_value"],
+            label.get("unit", ""),
+            known_range,
+        )
+        predictions.append(
+            {
+                "image": label["image"],
+                "seconds": time.perf_counter() - start,
+                "status": reading.status,
+                "value": reading.value,
+                "notes": list(reading.notes),
+                "answer": reading.answer,
+                "model": getattr(model, "last_version", None)
+                or getattr(model.model, "name_or_path", None),
+            }
+        )
+    return predictions
+
+
 METHODS = {
     "a0": _read_a0,
     "b": _read_b,
+    "c": partial(_read_c, "qwen", True),
+    "c_auto": partial(_read_c, "qwen", False),
+    "gemini": partial(_read_c, "gemini", True),
+    "gemini_auto": partial(_read_c, "gemini", False),
     "way1": partial(_read_design_a, "way1"),
     "way2": partial(_read_design_a, "way2"),
     "way3": partial(_read_design_a, "way3"),

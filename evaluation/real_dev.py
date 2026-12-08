@@ -69,6 +69,7 @@ def load_measurebench(
                 "path": str(images / entry["file"]),
                 "min_value": lo,
                 "max_value": hi,
+                "unit": row["unit"],
                 "value": middle,
                 "interval": [lo_value, hi_value],
                 "fraction": (middle - lo) / (hi - lo),
@@ -96,6 +97,7 @@ def load_aalborg(
                 "path": str(path),
                 "min_value": lo,
                 "max_value": hi,
+                "unit": row["unit"],
                 "value": value,
                 "fraction": _fraction(row["status"], value, lo, hi),
                 "group": row["gauge"],
@@ -128,6 +130,7 @@ def load_aalborg_static(
         label: Label = {
             "min_value": lo,
             "max_value": hi,
+            "unit": own[0]["unit"],
             "group": gauge,
             "buckets": [gauge],
         }
