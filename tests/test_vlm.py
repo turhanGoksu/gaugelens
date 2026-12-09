@@ -67,20 +67,25 @@ def test_without_the_range_the_models_own_ends_place_its_value() -> None:
     )
 
 
+class Response(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
 def test_gemini_sends_the_key_in_a_header_and_retries_when_refused(monkeypatch) -> None:
     calls = []
-
-    class Response(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
 
     def urlopen(request, timeout):
         calls.append(request)
         if len(calls) == 1:
             raise urllib.error.HTTPError(request.full_url, 429, "Too Many", {}, None)
+        if len(calls) == 2:
+            raise TimeoutError("The read operation timed out")
+        if len(calls) == 3:
+            raise vlm.http.client.RemoteDisconnected("closed without response")
         body = {
             "modelVersion": "gemini-x",
             "candidates": [
@@ -95,9 +100,21 @@ def test_gemini_sends_the_key_in_a_header_and_retries_when_refused(monkeypatch) 
     text = model.ask(np.zeros((20, 30, 3), np.uint8), "read it")
     assert text == '{"status": "ok", "value": 1}'
     assert model.last_version == "gemini-x"
-    assert len(calls) == 2
+    assert len(calls) == 4
     assert "s3cret" not in calls[0].full_url
     assert calls[0].get_header("X-goog-api-key") == "s3cret"
+    assert "temperature" not in json.loads(calls[0].data)["generationConfig"]
+
+
+def test_gemini_shows_googles_message_when_a_request_is_wrong(monkeypatch) -> None:
+    def urlopen(request, timeout):
+        body = io.BytesIO(b'{"error": {"code": 400, "message": "Unknown field"}}')
+        raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, body)
+
+    monkeypatch.setattr(vlm.urllib.request, "urlopen", urlopen)
+    model = vlm.GeminiVLM("gemini-test", key="s3cret")
+    with pytest.raises(RuntimeError, match="HTTP 400: Unknown field"):
+        model.ask(np.zeros((20, 30, 3), np.uint8), "read it")
 
 
 def test_gemini_without_a_key_stops_with_a_hint(monkeypatch, tmp_path) -> None:
@@ -105,3 +122,30 @@ def test_gemini_without_a_key_stops_with_a_hint(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(vlm, "__file__", str(tmp_path / "a" / "b" / "vlm.py"))
     with pytest.raises(SystemExit, match="GEMINI_API_KEY"):
         vlm.GeminiVLM("gemini-test")
+
+
+def test_gemini_stops_at_once_when_the_daily_quota_is_used_up(monkeypatch) -> None:
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        body = json.dumps(
+            {
+                "error": {
+                    "code": 429,
+                    "message": "You exceeded your current quota",
+                    "details": [
+                        {"quotaId": "GenerateRequestsPerDayPerProjectPerModel"}
+                    ],
+                }
+            }
+        )
+        raise urllib.error.HTTPError(
+            request.full_url, 429, "Too Many", {}, io.BytesIO(body.encode())
+        )
+
+    monkeypatch.setattr(vlm.urllib.request, "urlopen", urlopen)
+    model = vlm.GeminiVLM("gemini-test", key="s3cret")
+    with pytest.raises(RuntimeError, match="daily free quota"):
+        model.ask(np.zeros((20, 30, 3), np.uint8), "read it")
+    assert len(calls) == 1

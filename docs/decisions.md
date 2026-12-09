@@ -453,11 +453,16 @@ For comparison, Design A reads 51.5% of MeasureBench and 96.0% of the Aalborg fr
 
 **Not run:** the 3,186 still-needle frames, which would take hours at this speed.
 
-## D23 — Design C: a vision-language model reads the gauge (2026-12-08)
+## D23 — Design C: a vision-language model reads the gauge (2026-12-08, results 2026-12-09)
 
 **Decision:** Design C is `gaugelens.vlm`. A vision-language model (VLM) gets the photo and a question, and answers in JSON.
-- **Main candidate: Qwen3.5-9B** (`Qwen/Qwen3.5-9B`, Apache-2.0). It is open, so it could ship with the library. It needs a GPU: about 19 GB in float16, run on Kaggle's two T4s (`notebooks/design_c_kaggle.ipynb`).
-- **Reference: Gemini Flash, free tier**, run on the author's machine with the author's own key. It is closed, so the library cannot ship it; it only shows how far a strong closed VLM gets.
+- **Main candidate: Qwen3.5-9B** (`Qwen/Qwen3.5-9B` at commit c202236, Apache-2.0). It is open, so it could ship with the library. It needs a GPU: about 19 GB in float16, run on Kaggle's two T4s (`notebooks/design_c_kaggle.ipynb`).
+- **Reference: Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), free tier**, run on the author's machine with the author's own key. It is closed, so the library cannot ship it; it only shows how far a closed VLM gets.
+- **Why Flash-Lite:**
+  - The `gemini-flash-latest` alias was refused as overloaded (HTTP 503).
+  - `gemini-3.6-flash` answered, but its free tier allows 20 requests a day, and a run needs about 260. It also took up to a minute per photo.
+  - Flash-Lite's free tier allows 500 a day and 15 a minute.
+  - A fixed version also keeps the same model across runs.
 - The free tier may use what it is sent to improve Google's products. So it gets public dev photos only (MeasureBench and Aalborg): never the test set, never our labels. The key goes in a header, never in a URL.
 - No other paid or closed API is used (project rule).
 
@@ -465,7 +470,9 @@ For comparison, Design A reads 51.5% of MeasureBench and 96.0% of the Aalborg fr
 - It gives the scale's range and unit, as the v0.1 API does (D1), and asks for the needle's value.
 - It asks for `below_range` / `above_range` past the scale's ends, and `unreadable` when the model cannot read.
 - The answer must be JSON only: `{"status": ..., "value": ...}`.
-- Qwen runs greedy, without its thinking mode, with at most 96 new tokens. Gemini runs at temperature 0 with a JSON response type.
+- Qwen runs greedy, without its thinking mode, with at most 96 new tokens.
+- Gemini gets a JSON response type and otherwise its defaults. Flash-Lite thinks only minimally by default. No temperature is sent, because versions from 3.6 on ignore it, so its answers are not deterministic.
+- The run records which model version answered. Every answer is saved as it arrives, so a run stopped by a limit or a dropped connection resumes.
 - Photos are shrunk to at most 1024 px on the long side.
 
 **Turning the answer into a reading** (`vlm.parse`), the same rules for both models:
@@ -480,4 +487,36 @@ For comparison, Design A reads 51.5% of MeasureBench and 96.0% of the Aalborg fr
 - MeasureBench's paper reports the best VLM, Gemini 2.5 Pro, at about 31.5% on real dials, and Qwen3-VL-8B at about 15%. Those runs did not give the range.
 - MeasureBench is public, so a VLM may have seen its photos in training. A high score there may overstate it. Aalborg's frames are less likely to have been seen.
 
-**Measured:** the same `run_dev` metrics as A, A0 and B, on MeasureBench (97) and the labeled Aalborg frames (32). Results are added to this entry. The Qwen latency is on two T4 GPUs, not one CPU process, so it is not comparable with A's 0.4 s.
+**Results** (2026-12-09): the same `run_dev` metrics as A, A0 and B, on MeasureBench (97 photos) and the labeled Aalborg frames (25 in range, 7 with the needle off the scale). The Qwen runs were made on Kaggle and scored on the author's machine with `run_dev --saved`.
+
+| | MeasureBench: within 2% FS | MeasureBench: `ok` but >2% FS off | Aalborg: within 2% FS | Aalborg off-scale: status right | Time per photo |
+|---|---|---|---|---|---|
+| A (D18, D20) | 51.5% | 25.8% | 96.0% | 6 of 7 | 0.4 s, one CPU thread |
+| C: Qwen3.5-9B | 35.1% | 62.9% | 28.0% | 0 of 7 | 3.3 s, two T4 GPUs |
+| C: Qwen3.5-9B, no range | 34.0% | 64.9% | 32.0% | 0 of 7 | 5.6 s, two T4 GPUs |
+| Gemini 3.5 Flash-Lite (reference) | 45.4% | 53.6% | 20.0% | 0 of 7 | 1.6 s, web API |
+| Gemini, no range | 40.2% | 57.7% | 16.0% | 1 of 7 | 1.4 s, web API |
+| B (D22) | 3.1% | 22.7% | 16.0% | 1 of 7 | 7.5 s, one CPU process |
+
+**What the results show:**
+- **The VLMs never hold back.**
+  - In 258 answers each (both modes), Qwen never said `unreadable`. Gemini said it once, without the range, when its own scale ends came out reversed.
+  - So every wrong reading is a confident one: 54–80% of the in-range photos, against A's 26% on MeasureBench and 0% on Aalborg.
+- **They read coarsely.**
+  - About 60% of their readings are within 5% FS, but far fewer are within 2%.
+  - A typical miss is about one minor tick. On Aalborg gauge man2, the truth is 0.3 bar and Qwen reads −0.2.
+- **They miss an off-scale needle.** A needle resting on the stop pin below zero is read as 0 or a little above it.
+- **The range barely helps** (Qwen 35.1% against 34.0%, Gemini 45.4% against 40.2%). The models find the scale's ends themselves. Their trouble is placing the needle precisely.
+- **MeasureBench against Aalborg:**
+  - Both VLMs read MeasureBench better than Aalborg: Gemini 45% against 20%, Qwen 35% against 28%. A does the opposite.
+  - MeasureBench is public and may be in their training data. Aalborg's video frames are also smaller and less sharp.
+  - These sets cannot tell the two causes apart.
+- **Comparison with the paper:** the paper scored Qwen3-VL-8B at about 15% without the range. Qwen3.5-9B scores 34% here without the range. The model is newer, and the paper scores a reading differently, so the two numbers are not directly comparable.
+
+**Outcome:** on the dev sets, Design A leads on every measure v0.1 cares about:
+- accuracy;
+- honesty (confidently wrong);
+- the off-scale status;
+- cost.
+
+Design C stays in the comparison as a baseline. Gemini is never run on the test set (above). Qwen on the test set needs a GPU on the author's machine, or a smaller form of the model, because the test set never leaves that machine (D17). This is settled together with the release gate.

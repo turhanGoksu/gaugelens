@@ -12,12 +12,14 @@
 ``c`` and ``c_auto`` are Design C with Qwen (``GAUGELENS_QWEN``, on a GPU),
 with and without the range in the question; ``gemini`` and ``gemini_auto``
 ask Gemini's free tier (``GAUGELENS_GEMINI``, ``GEMINI_API_KEY``), as a
-reference, with public dev photos only (D23).
+reference, with public dev photos only (D23). Gemini's answers are kept in
+runs/gemini-answers.jsonl, so a stopped run resumes.
 
 A folder is a synthetic set with ``labels.jsonl``; a name is one of the real
 dev sets in ``evaluation/real_dev.py``. Predictions go to
 runs/<dataset>-<method>.jsonl so failures can be inspected. Dev sets only:
-the test set has its own one-time runner.
+the test set has its own one-time runner. ``--saved`` scores the predictions
+file of an earlier run again, such as one made on Kaggle.
 """
 
 from __future__ import annotations
@@ -128,10 +130,46 @@ def _vlm(kind: str):
                 os.environ.get("GAUGELENS_QWEN_DTYPE", "float16"),
             )
         else:
-            _vlms[kind] = vlm.GeminiVLM(
-                os.environ.get("GAUGELENS_GEMINI", "gemini-flash-latest")
+            _vlms[kind] = SavedAnswers(
+                vlm.GeminiVLM(os.environ.get("GAUGELENS_GEMINI", vlm.GEMINI_MODEL))
             )
     return _vlms[kind]
+
+
+class SavedAnswers:
+    """Writes each web API answer to a file the moment it arrives.
+
+    A Gemini run takes hours and can stop on a daily limit or a dropped
+    connection; run again, it asks only what it has no answer to yet. The
+    answer is kept with the model, image and question it belongs to.
+    """
+
+    def __init__(self, vlm: Any, path: Path = Path("runs") / "gemini-answers.jsonl"):
+        self.vlm = vlm
+        self.path = path
+        self.image = ""
+        self.last: dict[str, Any] = {}
+        self.answers: dict[tuple[str, str, str], dict[str, Any]] = {}
+        if path.exists():
+            for row in map(json.loads, path.open()):
+                self.answers[row["model"], row["image"], row["question"]] = row
+
+    def ask(self, image: np.ndarray, text: str) -> str:
+        key = (self.vlm.model, self.image, text)
+        if key not in self.answers:
+            start = time.perf_counter()
+            answer = self.vlm.ask(image, text)
+            row = dict(zip(("model", "image", "question"), key, strict=True)) | {
+                "answer": answer,
+                "version": self.vlm.last_version,
+                "seconds": time.perf_counter() - start,
+            }
+            self.path.parent.mkdir(exist_ok=True)
+            with self.path.open("a") as f:
+                f.write(json.dumps(row) + "\n")
+            self.answers[key] = row
+        self.last = self.answers[key]
+        return self.last["answer"]
 
 
 def _read_c(kind: str, known_range: bool, batch: list[Label]) -> list[dict[str, Any]]:
@@ -142,6 +180,8 @@ def _read_c(kind: str, known_range: bool, batch: list[Label]) -> list[dict[str, 
     predictions = []
     for label, image in zip(batch, _images(batch), strict=True):
         start = time.perf_counter()
+        if isinstance(model, SavedAnswers):
+            model.image = label["image"]
         reading = read_with(
             model,
             image,
@@ -150,16 +190,20 @@ def _read_c(kind: str, known_range: bool, batch: list[Label]) -> list[dict[str, 
             label.get("unit", ""),
             known_range,
         )
+        seconds = time.perf_counter() - start
+        if isinstance(model, SavedAnswers):
+            seconds, version = model.last["seconds"], model.last["version"]
+        else:
+            version = model.model.name_or_path
         predictions.append(
             {
                 "image": label["image"],
-                "seconds": time.perf_counter() - start,
+                "seconds": seconds,
                 "status": reading.status,
                 "value": reading.value,
                 "notes": list(reading.notes),
                 "answer": reading.answer,
-                "model": getattr(model, "last_version", None)
-                or getattr(model.model, "name_or_path", None),
+                "model": version,
             }
         )
     return predictions
@@ -298,6 +342,12 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--models", default=None, help="folder of the ONNX files")
+    parser.add_argument(
+        "--saved",
+        action="store_true",
+        help="score runs/<dataset>-<method>.jsonl from an earlier run, such as "
+        "one on Kaggle, instead of reading the images again",
+    )
     args = parser.parse_args()
     if args.models:
         os.environ["GAUGELENS_MODELS"] = args.models  # inherited by the workers
@@ -308,19 +358,24 @@ def main() -> None:
         folder = Path(args.dataset)
         name, labels = folder.name, load_synthetic(folder)
     labels = labels[: args.limit]
-    jobs = batches(labels)
-    reader = METHODS[args.method]
-    if args.workers > 1:
+    out = Path("runs") / f"{name}-{args.method}.jsonl"
+    if args.saved:
+        predictions = [json.loads(line) for line in out.open()]
+        if [p["image"] for p in predictions] != [label["image"] for label in labels]:
+            raise SystemExit(f"{out} does not hold the images of {name}, in order")
+    elif args.workers > 1:
         with ProcessPoolExecutor(args.workers) as pool:
+            jobs = batches(labels)
+            reader = METHODS[args.method]
             predictions = [p for done in pool.map(reader, jobs) for p in done]
     else:
-        predictions = [p for job in jobs for p in reader(job)]
+        reader = METHODS[args.method]
+        predictions = [p for job in batches(labels) for p in reader(job)]
 
     outcomes = [
         score(lab, p["status"], p["value"])
         for lab, p in zip(labels, predictions, strict=True)
     ]
-    out = Path("runs") / f"{name}-{args.method}.jsonl"
     out.parent.mkdir(exist_ok=True)
     with open(out, "w") as f:
         for prediction, outcome in zip(predictions, outcomes, strict=True):

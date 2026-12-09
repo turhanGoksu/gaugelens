@@ -21,10 +21,12 @@ model library.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import math
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +40,9 @@ from gaugelens.geometry import DEFAULT_EDGE_MARGIN
 from gaugelens.status import Status
 
 QWEN_MODEL = "Qwen/Qwen3.5-9B"
+# A fixed version, not the "latest" alias, which changes with every release.
+# Flash-Lite: the free tier allows it 500 requests a day, Flash only 20 (D23).
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 MAX_SIDE = 1024  # longer image side sent to a model; enough to see the ticks
 STATUSES = ("ok", "below_range", "above_range", "unreadable")
 
@@ -161,11 +166,15 @@ class GeminiVLM:
     """Google's Gemini API, free tier, as a reference (D23).
 
     The key is sent in a header to generativelanguage.googleapis.com only and
-    never printed. The free tier allows a few requests a minute, so a refused
-    request waits and tries again.
+    never printed. The free tier allows a few requests a minute and current
+    models think before they answer, so a refused or slow request waits and
+    tries again. No temperature is sent: Gemini 3.6 and later ignore it, so
+    the answers are not deterministic.
     """
 
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    TIMEOUT = 180
+    """Seconds to wait for one answer."""
 
     def __init__(self, model: str, key: str | None = None, retries: int = 6):
         self.model = model
@@ -192,29 +201,60 @@ class GeminiVLM:
                     ]
                 }
             ],
-            "generationConfig": {
-                "temperature": 0,
-                "responseMimeType": "application/json",
-            },
+            "generationConfig": {"responseMimeType": "application/json"},
         }
         request = urllib.request.Request(
             self.URL.format(model=self.model),
             data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json", "x-goog-api-key": self.key},
         )
-        for attempt in range(self.retries):
+        for attempt in range(1, self.retries + 1):
             try:
-                with urllib.request.urlopen(request, timeout=120) as response:
+                with urllib.request.urlopen(request, timeout=self.TIMEOUT) as response:
                     data = json.loads(response.read())
                 break
             except urllib.error.HTTPError as error:
-                if error.code in (429, 500, 503) and attempt + 1 < self.retries:
-                    time.sleep(20 * (attempt + 1))
-                    continue
-                raise RuntimeError(f"Gemini API: HTTP {error.code}") from None
+                body = _error_body(error)
+                if "PerDay" in body:
+                    raise RuntimeError(
+                        "Gemini API: the daily free quota is used up; run again "
+                        "after midnight Pacific time. " + _api_error(error.code, body)
+                    ) from None
+                if error.code not in (429, 500, 503, 504) or attempt == self.retries:
+                    raise RuntimeError(
+                        f"Gemini API: {_api_error(error.code, body)}"
+                    ) from None
+                problem = f"HTTP {error.code}"
+            except (OSError, http.client.HTTPException) as error:
+                # A timeout, or a connection dropped without an answer.
+                if attempt == self.retries:
+                    raise RuntimeError(f"Gemini API: {error!r}") from None
+                problem = f"no answer ({error!r})"
+            wait = 20 * attempt
+            print(
+                f"Gemini: {problem}; try {attempt + 1} of {self.retries} in {wait} s",
+                file=sys.stderr,
+            )
+            time.sleep(wait)
         self.last_version = data.get("modelVersion")
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
         return "".join(p.get("text", "") for p in parts)
+
+
+def _error_body(error: urllib.error.HTTPError) -> str:
+    try:
+        return error.read().decode(errors="replace")
+    except (OSError, AttributeError):
+        return ""
+
+
+def _api_error(code: int, body: str) -> str:
+    """The HTTP code and Google's own message, which never holds the key."""
+    try:
+        message = json.loads(body)["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        message = body or "no message"
+    return f"HTTP {code}: {str(message)[:800]}"
 
 
 def _env_key() -> str:

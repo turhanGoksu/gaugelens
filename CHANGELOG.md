@@ -103,4 +103,8 @@ A released version is never changed: fixes ship as a new version.
   Qwen3.5-9B runs on a GPU (`notebooks/design_c_kaggle.ipynb`); Gemini's
   free tier is a reference, sent public dev photos only.
   `run_dev ... --method c` / `gemini` run them; `c_auto` / `gemini_auto`
-  ask without the range.
+  ask without the range. On the dev sets C reads less well than Design A
+  and never abstains, so its wrong readings are all confident.
+- `run_dev --saved` scores the predictions file of an earlier run again, such
+  as one made on Kaggle. Gemini's answers are saved as they arrive, so a
+  stopped run resumes.

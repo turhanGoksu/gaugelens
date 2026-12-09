@@ -104,3 +104,25 @@ def test_stability_measures_the_spread_of_one_gauge() -> None:
     assert report["status_right"] == pytest.approx(4 / 5)
     assert report["within_2%"] == pytest.approx(3 / 5)
     assert report["spread_max_min"] == pytest.approx(0.21)
+
+
+def test_saved_answers_are_not_asked_again(tmp_path) -> None:
+    class Model:
+        model, last_version, calls = "gemini-test", "gemini-test-001", 0
+
+        def ask(self, image, text):
+            self.calls += 1
+            return f"answer {self.calls}"
+
+    path = tmp_path / "answers.jsonl"
+    first = run_dev.SavedAnswers(Model(), path)
+    first.image = "a"
+    assert first.ask(None, "q") == "answer 1"
+    again = run_dev.SavedAnswers(Model(), path)
+    again.image = "a"
+    assert again.ask(None, "q") == "answer 1"
+    assert again.vlm.calls == 0
+    assert again.last["version"] == "gemini-test-001"
+    again.image = "b"
+    assert again.ask(None, "q") == "answer 1"  # a new image is asked
+    assert again.vlm.calls == 1
