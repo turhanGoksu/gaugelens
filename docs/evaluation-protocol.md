@@ -1,9 +1,9 @@
 # Evaluation protocol (pre-registered)
 
-_Status: draft. The test-set v1 labels are committed first. This protocol is
-frozen in a later commit, before any system runs on the test images. Open
-items are marked **open** and must be settled before that commit. None of
-them is chosen by looking at the test set._
+_Status: frozen on 2026-12-09, before any system ran on the test images.
+The test-set v1 labels were committed first. Nothing here was chosen by
+looking at the test set. A change after the freeze is listed under
+Amendments, with its date and reason._
 
 ## Data
 
@@ -39,6 +39,29 @@ labeled row.
 - A run that stops for a technical reason, such as running out of memory or
   a dropped connection, may be run again unchanged. Every such rerun is
   reported.
+
+## How the run is made
+
+`evaluation/run_test.py` runs and scores the test set; it is part of this
+frozen commit.
+
+- `run <design>` gives the design only its inputs and writes its
+  predictions to `runs/test/<design>.jsonl`. It refuses to start:
+  - before this protocol is frozen;
+  - with uncommitted changes;
+  - when the design already has predictions.
+
+  Every start and finish is logged with the commit, the platform, the
+  latency and the peak memory, so a rerun shows.
+- The models are fixed:
+  - A's two ONNX files by SHA-256 (in `run_test.py`);
+  - B's Grounding DINO and SAM 2.1 by Hugging Face revision
+    (`gaugelens.foundation`);
+  - C's Qwen3.5-9B by revision (`gaugelens.vlm`).
+
+  These are the files and revisions measured on the dev sets.
+- `report` scores every finished run by the metrics below and applies the
+  release gate.
 
 ## Accuracy
 
@@ -85,14 +108,16 @@ gauges, and a 95% confidence interval.
 - Some gauges appear in more than one photo (marked `same gauge` in the
   label notes, D13). Their photos are not independent, so intervals come
   from a bootstrap that resamples gauges: all photos of a gauge are drawn
-  together. 10,000 resamples, percentile interval, fixed seed.
+  together. 10,000 resamples, percentile interval, seed 20261209.
 - The Wilson interval over images is reported next to it for reference.
 
 ## Speed, size, cost
 
-- Latency per image at batch size 1, after warm-up: median and p90, on CPU
-  (the local machine) and on GPU (Kaggle T4).
-- Model size on disk and peak memory.
+- Latency per image at batch size 1, after warm-up (the first image is left
+  out): median and p90.
+  - A0, A and B are measured on CPU, on the author's machine.
+  - C is measured on two Kaggle T4 GPUs.
+- Model size on disk and peak memory (for C, also peak GPU memory).
 - Cost per 1,000 images: API price (free tiers noted with their rate
   limits) and an estimate of local compute.
 - Every number is reported with its platform, library versions, and model
@@ -112,3 +137,7 @@ gauges, and a 95% confidence interval.
   The measured shares decide, and their intervals are reported next to them.
   If A fails, v0.1 is released marked experimental, with the results as they
   came out.
+
+## Amendments
+
+None.

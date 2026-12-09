@@ -29,6 +29,9 @@ from gaugelens.status import Status
 
 DETECTOR = "IDEA-Research/grounding-dino-tiny"
 SEGMENTER = "facebook/sam2.1-hiera-small"
+# The model revisions D22 was measured with, so a later upload changes nothing.
+DETECTOR_REVISION = "a2bb814dd30d776dcf7e30523b00659f4f141c71"
+SEGMENTER_REVISION = "ee5bba1d82bb8749febdf90f45e84b687142ba03"
 PROMPT = "a pressure gauge."
 MIN_DIAL_SCORE = 0.3
 SIDE = 512  # the straightened face is drawn on a SIDE x SIDE canvas
@@ -71,11 +74,16 @@ class FoundationReader:
 
         self.torch = torch
         self.device = device
-        self.detector_processor = AutoProcessor.from_pretrained(DETECTOR)
-        self.detector = AutoModelForZeroShotObjectDetection.from_pretrained(DETECTOR)
+        detector = {"revision": DETECTOR_REVISION}
+        segmenter = {"revision": SEGMENTER_REVISION}
+        self.detector_processor = AutoProcessor.from_pretrained(DETECTOR, **detector)
+        self.detector = AutoModelForZeroShotObjectDetection.from_pretrained(
+            DETECTOR, **detector
+        )
         self.detector.to(device).eval()
-        self.segmenter_processor = Sam2Processor.from_pretrained(SEGMENTER)
-        self.segmenter = Sam2Model.from_pretrained(SEGMENTER).to(device).eval()
+        self.segmenter_processor = Sam2Processor.from_pretrained(SEGMENTER, **segmenter)
+        self.segmenter = Sam2Model.from_pretrained(SEGMENTER, **segmenter)
+        self.segmenter.to(device).eval()
 
     def _dial(self, image: np.ndarray) -> tuple[list[float], float] | None:
         h, w = image.shape[:2]

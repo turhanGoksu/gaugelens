@@ -108,3 +108,10 @@ A released version is never changed: fixes ship as a new version.
 - `run_dev --saved` scores the predictions file of an earlier run again, such
   as one made on Kaggle. Gemini's answers are saved as they arrive, so a
   stopped run resumes.
+- The release gate (D24) and the frozen evaluation protocol.
+  `evaluation/run_test.py` runs each design on test set v1 once. It refuses
+  to run before the freeze, with uncommitted changes, or twice. It scores
+  the runs with intervals from a bootstrap over gauges and applies the
+  gate.
+- Designs B and C load the model revisions they were measured with, and the
+  test runner checks Design A's ONNX files by SHA-256.

@@ -40,6 +40,7 @@ from gaugelens.geometry import DEFAULT_EDGE_MARGIN
 from gaugelens.status import Status
 
 QWEN_MODEL = "Qwen/Qwen3.5-9B"
+QWEN_REVISION = "c202236235762e1c871ad0ccb60c8ee5ba337b9a"  # measured in D23
 # A fixed version, not the "latest" alias, which changes with every release.
 # Flash-Lite: the free tier allows it 500 requests a day, Flash only 20 (D23).
 GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -135,10 +136,12 @@ class QwenVLM:
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
+        # The default model is pinned to the revision D23 measured.
+        revision = QWEN_REVISION if model == QWEN_MODEL else None
         self.torch = torch
-        self.processor = AutoProcessor.from_pretrained(model)
+        self.processor = AutoProcessor.from_pretrained(model, revision=revision)
         self.model = AutoModelForImageTextToText.from_pretrained(
-            model, dtype=getattr(torch, dtype), device_map="auto"
+            model, revision=revision, dtype=getattr(torch, dtype), device_map="auto"
         ).eval()
 
     def ask(self, image: np.ndarray, text: str) -> str:
