@@ -519,4 +519,41 @@ For comparison, Design A reads 51.5% of MeasureBench and 96.0% of the Aalborg fr
 - the off-scale status;
 - cost.
 
-Design C stays in the comparison as a baseline. Gemini is never run on the test set (above). Qwen on the test set needs a GPU on the author's machine, or a smaller form of the model, because the test set never leaves that machine (D17). This is settled together with the release gate.
+Design C stays in the comparison as a baseline. Gemini is never run on the test set (above). Qwen on the test set needs a GPU on the author's machine, or a smaller form of the model, because the test set never leaves that machine (D17). This is settled together with the release gate (D24).
+
+## D24 — The release gate; Qwen reads the test set on Kaggle (2026-12-09)
+
+**The default design is A:** way 2 (D18), with `low_confidence` (D20) and the 1% FS edge margin (D21).
+- It was chosen on the dev sets (D18, D23). The test run measures it; it does not choose it.
+- Every design still runs once on the test set and is reported in the same table.
+- **Why:** choosing the best of several designs by their test scores would inflate the winner's score by chance. That is tuning on the test set in a quieter form.
+
+**The gate:** v0.1 is released without the "experimental" label only if A meets all three conditions on the test set's 137 `value` images.
+
+| Condition | Measure | Threshold |
+|---|---|---|
+| Better than A0 | A's accuracy at 2% FS minus A0's, on the same images | 95% gauge-bootstrap interval above zero |
+| Useful | Accuracy at 2% FS | at least 60% |
+| Honest | Confidently wrong (`ok`, more than 2% FS off) | at most 10% |
+
+- The measured shares decide; their intervals are reported next to them.
+- The 9 off-scale images and the 3 `unreadable` ones are too few to gate on; they are reported.
+- **If A fails**, v0.1 is still released, marked experimental in the README, with the test results as they came out.
+
+**Why these thresholds:**
+- They come from what a user needs, not from what A reached on the dev sets: most readings right, and a confident wrong answer at most one time in ten.
+- **Expected outcome:** the test photos come from Wikimedia Commons and look most like MeasureBench. There A read 51.5% within 2% FS and was confidently wrong on 25.8% (D20), so A will probably fail the gate.
+- Lowering the bar until A passes would be tuning on the test set in another form.
+
+**Qwen on the test set:** Design C needs a GPU, and the author's machine (8 GB of memory) cannot hold Qwen3.5-9B. So it runs on Kaggle, under these rules:
+- **Why this does not break D17's rule:** D17 kept the test set off Kaggle so that it could never enter training. A model with fixed weights trains on nothing, so this decision narrows the rule: no test image is ever used to train or tune anything, and a fixed model may read the test images on Kaggle.
+- **Where the images come from:** the notebook downloads them itself, from the Commons URLs in `sources.csv`, and checks each file's SHA-256. Nothing is uploaded from the author's machine.
+- **What the notebook reads and writes:** it reads only the inputs every design gets (the image, `min`, `max` and `unit`, D8), never the readings. It writes predictions only.
+- **Scoring:** the predictions are scored on the author's machine, together with the other designs.
+- **Once only:** it runs at the commit that freezes the protocol, with no smoke run on test images.
+- Gemini is not run on the test set (D23).
+
+**Changes after the test run:**
+- Until the test run, the gate may still change, recorded as a decision.
+- After it, the v0.1 gate and its outcome stand.
+- A later change of mind applies to the next model release, which gets a fresh test set (D2).

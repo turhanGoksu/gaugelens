@@ -22,6 +22,24 @@ Every design receives the image, `min`, `max`, and `unit` (D8). No mark
 angles are given. Design C is also run without the range, as a separate,
 labeled row.
 
+## Designs and where they run
+
+- **The default design is A** (way 2 with `low_confidence` and the 1% FS edge
+  margin), chosen on the dev sets (D18, D23). The test run measures it; it
+  does not choose it.
+- A0, A and B run on the author's machine, on CPU.
+- C (Qwen3.5-9B) runs on Kaggle, because it needs a GPU (D24):
+  - the notebook downloads the test images from the Commons URLs in
+    `sources.csv` and checks their SHA-256;
+  - it reads only the inputs (image, `min`, `max`, `unit`), never the
+    readings, and writes predictions;
+  - the predictions are scored on the author's machine with the other
+    designs.
+- Gemini, the dev-set reference of D23, is not run on the test set.
+- A run that stops for a technical reason, such as running out of memory or
+  a dropped connection, may be run again unchanged. Every such rerun is
+  reported.
+
 ## Accuracy
 
 Images with label status `value`:
@@ -84,5 +102,13 @@ gauges, and a 95% confidence interval.
 
 - **settled:** the edge margin is 1% FS (D21), chosen on the dev set by a
   rule written before the counts.
-- **open:** the release gate, meaning what the default design must reach on
-  the test set to be released as non-experimental.
+- **settled:** the release gate (D24). v0.1 is released as non-experimental
+  only if A, on the 137 `value` images:
+  1. is better than A0 on accuracy at 2%: the 95% gauge-bootstrap interval of
+     the paired difference lies above zero;
+  2. reaches accuracy at 2% of at least 60%;
+  3. is confidently wrong on at most 10%.
+
+  The measured shares decide, and their intervals are reported next to them.
+  If A fails, v0.1 is released marked experimental, with the results as they
+  came out.
