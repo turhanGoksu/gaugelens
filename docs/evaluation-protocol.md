@@ -140,4 +140,21 @@ gauges, and a 95% confidence interval.
 
 ## Amendments
 
-None.
+1. **2026-12-10: the test images reach Kaggle as a private dataset.**
+   - **What happened:** the first Kaggle run of C stopped while downloading:
+     Commons served a different file for `commons_30181445`. Checked from the
+     author's machine, 3 of the 149 files differ: `commons_30181445`,
+     `commons_41435159` and `commons_89276377`.
+   - **Why:** the originals on Commons are unchanged (the same upload and
+     SHA-1). Wikimedia re-rendered their 1920-pixel thumbnails, and the
+     thumbnails are the files that were labeled.
+   - **No test image was read:** the runner stopped before its first start
+     was logged.
+   - **Change:** the author uploads the 149 labeled files, images only, as a
+     private Kaggle dataset. The notebook reads them from there, and the
+     runner still checks each SHA-256. This replaces the download from
+     Commons under "Designs and where they run", and D24's "nothing is
+     uploaded from the author's machine".
+   - **Unchanged:** the runner, the models, the metrics and the gate. The
+     images are public on Commons; the dataset is private, so they are not
+     passed on to anyone.

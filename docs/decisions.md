@@ -552,6 +552,7 @@ Design C stays in the comparison as a baseline. Gemini is never run on the test 
 - **Scoring:** the predictions are scored on the author's machine, together with the other designs.
 - **Once only:** it runs at the commit that freezes the protocol, with no smoke run on test images.
 - Gemini is not run on the test set (D23).
+- **Amended on 2026-12-10:** Commons re-rendered 3 of the thumbnails that were labeled, so the notebook reads the labeled files from the author's private Kaggle dataset instead (protocol, Amendment 1).
 
 **Changes after the test run:**
 - Until the test run, the gate may still change, recorded as a decision.
