@@ -119,3 +119,19 @@ A released version is never changed: fixes ship as a new version.
   `evaluation/test_set_v1/results/`. Design A reads 52.6% of the test
   photos within 2% FS and is confidently wrong on 9.5%. It misses the
   release gate's 60%, so v0.1 is released as experimental.
+- `gaugelens.read(image, min, max, unit)` and `gaugelens.DialReader` bring
+  Design A into the library: two ONNX models on the CPU, loaded once.
+  - Inputs:
+    - A missing or invalid range or unit raises an error (D1).
+    - `min_angle` and `max_angle` may give the end marks' angles.
+    - The image can be a path, an RGB array or a PIL image. Photos are
+      turned upright by their EXIF tag.
+  - A photo without a dial reads as `no_gauge`.
+  - The models come from a folder (`models=` or `GAUGELENS_MODEL_DIR`). Each
+    file must match the SHA-256 of the file that was measured.
+- The trainers and the dev runner call the library's code
+  (`gaugelens.decode`, `gaugelens.preprocess`, `gaugelens.reader`).
+  - On all 1,129 dev images, the library gives exactly the readings the dev
+    runs recorded.
+  - The dev runner still records a photo without a dial as `unreadable`, as
+    the frozen protocol measured it.

@@ -1,0 +1,82 @@
+"""Image preparation for Design A's two models (D17, D18).
+
+Numpy and OpenCV only. The library's reader and the trainers share it, so
+the models see images exactly as they did in training.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+
+import cv2
+import numpy as np
+
+from gaugelens.decode import POINTS, heatmap_peaks
+
+# The dial detector (D-FINE) sees the whole image stretched to a square,
+# values in [0, 1].
+DETECTOR_SIZE = 640
+
+# The point model: the dial is cut out with a margin and scaled to CROP x CROP.
+CROP = 256
+HEATMAP = 64
+MARGIN = 1.3  # crop side as a multiple of the dial size
+MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+
+def detector_input(image: np.ndarray) -> np.ndarray:
+    """RGB uint8 -> (3, DETECTOR_SIZE, DETECTOR_SIZE) float32 in [0, 1]."""
+    resized = cv2.resize(
+        image, (DETECTOR_SIZE, DETECTOR_SIZE), interpolation=cv2.INTER_LINEAR
+    )
+    return resized.astype(np.float32).transpose(2, 0, 1) / 255.0
+
+
+def crop_matrix(box: list[float], rng: random.Random | None = None) -> np.ndarray:
+    """2x3 affine map from the image to the crop. In training the crop is
+    shifted, scaled and turned at random; turning a dial does not change
+    its reading, unlike mirroring it."""
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    side = max(box[2] - box[0], box[3] - box[1]) * MARGIN
+    angle = 0.0
+    if rng is not None:
+        side *= rng.uniform(0.9, 1.15)
+        cx += rng.uniform(-0.06, 0.06) * side
+        cy += rng.uniform(-0.06, 0.06) * side
+        # Up to 30 degrees. Turning half the crops by any angle took away
+        # what most real photos share, an upright dial, and read worse (D19).
+        angle = rng.uniform(-30.0, 30.0)
+    m = cv2.getRotationMatrix2D((cx, cy), angle, CROP / side)
+    m[0, 2] += CROP / 2 - cx
+    m[1, 2] += CROP / 2 - cy
+    return m
+
+
+def apply(m: np.ndarray, point: list[float]) -> list[float]:
+    return [
+        float(m[0, 0] * point[0] + m[0, 1] * point[1] + m[0, 2]),
+        float(m[1, 0] * point[0] + m[1, 1] * point[1] + m[1, 2]),
+    ]
+
+
+def crop(image: np.ndarray, m: np.ndarray) -> np.ndarray:
+    return cv2.warpAffine(
+        image, m, (CROP, CROP), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT
+    )
+
+
+def crop_input(crop_rgb: np.ndarray) -> np.ndarray:
+    """(3, CROP, CROP) float32, normalized as the ImageNet backbone expects."""
+    x = (crop_rgb.astype(np.float32) / 255.0 - MEAN) / STD
+    return x.transpose(2, 0, 1).copy()
+
+
+def points_from_heatmaps(heatmaps: np.ndarray, m: np.ndarray) -> dict[str, Any]:
+    """Heatmap peaks back in image pixels, through the inverse crop map."""
+    inverse = cv2.invertAffineTransform(m)
+    return {
+        key: apply(inverse, [u * CROP / HEATMAP, v * CROP / HEATMAP])
+        for key, (u, v, _) in zip(POINTS, heatmap_peaks(heatmaps), strict=True)
+    }
