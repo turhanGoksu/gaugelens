@@ -127,11 +127,17 @@ A released version is never changed: fixes ship as a new version.
     - The image can be a path, an RGB array or a PIL image. Photos are
       turned upright by their EXIF tag.
   - A photo without a dial reads as `no_gauge`.
-  - The models come from a folder (`models=` or `GAUGELENS_MODEL_DIR`). Each
-    file must match the SHA-256 of the file that was measured.
+  - The models come from a folder (`models=` or `GAUGELENS_MODEL_DIR`), or
+    else are downloaded once from Hugging Face
+    ([`Turhan123/gaugelens-dial-reader`](https://huggingface.co/Turhan123/gaugelens-dial-reader),
+    pinned to one revision). Each file must match the SHA-256 of the file
+    that was measured.
+- Model card for the Hugging Face repository (`docs/model-card.md`): the
+  files, how a photo is read, training, the test results, limitations and
+  the CC BY 4.0 attribution of the training photos.
 - The trainers and the dev runner call the library's code
   (`gaugelens.decode`, `gaugelens.preprocess`, `gaugelens.reader`).
   - On all 1,129 dev images, the library gives exactly the readings the dev
-    runs recorded.
+    runs recorded, when it runs on one thread as they did.
   - The dev runner still records a photo without a dial as `unreadable`, as
     the frozen protocol measured it.

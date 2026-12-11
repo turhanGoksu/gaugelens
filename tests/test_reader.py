@@ -1,4 +1,5 @@
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -225,10 +226,36 @@ def test_only_the_measured_models_load(models: Path) -> None:
 
 def test_read_checks_the_range_before_it_looks_for_models(monkeypatch) -> None:
     monkeypatch.delenv(reader.MODEL_DIR_ENV, raising=False)
+    monkeypatch.setattr(reader, "downloaded_models", lambda: pytest.fail("download"))
     with pytest.raises(ValueError, match="min=0, max=10"):
         gaugelens.read(np.zeros((9, 9, 3), np.uint8))
-    with pytest.raises(FileNotFoundError, match=reader.MODEL_DIR_ENV):
-        gaugelens.read(np.zeros((9, 9, 3), np.uint8), 0, 10, "bar")
+
+
+def test_without_a_folder_the_pinned_models_are_downloaded(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import huggingface_hub
+
+    calls = []
+
+    def download(repo, name, revision):
+        calls.append((repo, name, revision))
+        return str(tmp_path / "snapshot" / name)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    monkeypatch.delenv(reader.MODEL_DIR_ENV, raising=False)
+    reader.downloaded_models.cache_clear()
+    assert reader.model_dir() == tmp_path / "snapshot"
+    assert reader.model_dir() == tmp_path / "snapshot"  # once per process
+    reader.downloaded_models.cache_clear()
+    assert calls == [
+        (reader.MODEL_REPO, DETECTOR_FILE, reader.MODEL_REVISION),
+        (reader.MODEL_REPO, POINTS_FILE, reader.MODEL_REVISION),
+    ]
+    assert re.fullmatch("[0-9a-f]{40}", reader.MODEL_REVISION)  # a commit, not a branch
+    monkeypatch.setenv(reader.MODEL_DIR_ENV, str(tmp_path))
+    assert reader.model_dir() == tmp_path
+    assert reader.model_dir(tmp_path / "mine") == tmp_path / "mine"
 
 
 def test_read_finds_the_models_through_the_environment(

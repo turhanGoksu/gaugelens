@@ -50,6 +50,10 @@ MODEL_SHA256 = {
     POINTS_FILE: "b0b918cd0228e589be736953ebe79640ea768d08eb233c0cfe33ffe9336c8436",
 }
 MODEL_DIR_ENV = "GAUGELENS_MODEL_DIR"
+# Where the files are downloaded from (docs/model-card.md). The revision pins
+# one upload: a later upload changes nothing until a release pins it.
+MODEL_REPO = "Turhan123/gaugelens-dial-reader"
+MODEL_REVISION = "450171401d390ab379b87f4d94f3356fc0d37150"
 
 ImageInput = Any  # a path, an RGB numpy array or a PIL image; see load_image
 
@@ -254,16 +258,27 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+@cache
+def downloaded_models() -> Path:
+    """The pinned model files from Hugging Face, downloaded on first use.
+    Later calls, and later processes, read them from Hugging Face's cache
+    without going online."""
+    from huggingface_hub import hf_hub_download
+
+    paths = [
+        Path(hf_hub_download(MODEL_REPO, name, revision=MODEL_REVISION))
+        for name in MODEL_SHA256
+    ]
+    return paths[0].parent  # both files sit in the revision's snapshot folder
+
+
 def model_dir(models: str | os.PathLike[str] | None = None) -> Path:
     """The folder that holds the two model files: ``models`` if given, else
-    ``$GAUGELENS_MODEL_DIR``."""
+    ``$GAUGELENS_MODEL_DIR``, else the pinned files from Hugging Face."""
     if models is None:
         models = os.environ.get(MODEL_DIR_ENV)
     if models is None:
-        raise FileNotFoundError(
-            f"no models: pass models=<folder with {DETECTOR_FILE} and "
-            f"{POINTS_FILE}>, or set {MODEL_DIR_ENV}"
-        )
+        return downloaded_models()
     return Path(models)
 
 
@@ -272,8 +287,12 @@ class DialReader:
 
     ``models`` is a folder holding ``dial_detector.onnx`` and
     ``point_heatmaps.onnx``; each file must be the one that was measured.
+    Without it, the folder named by ``$GAUGELENS_MODEL_DIR`` is used, or else
+    the files are downloaded once from Hugging Face.
     ``threads`` is ONNX Runtime's thread count per model; ``None`` lets it
-    choose.
+    choose. With ``threads=1``, as in the evaluation, readings match the
+    measured ones exactly; more threads add rounding noise far below 0.01%
+    of full scale, and read about three times faster.
     """
 
     def __init__(
@@ -356,7 +375,9 @@ def read(
     ``below_range``, ``above_range``, ``unreadable`` or ``no_gauge``. A
     photo with several dials is read at its most clearly seen one.
 
-    The models load once per folder and are reused by later calls.
+    The first call downloads the two models from Hugging Face (about
+    100 MB), unless ``models`` or ``$GAUGELENS_MODEL_DIR`` names a folder
+    that holds them. They load once and later calls reuse them.
     """
     check_inputs(min, max, unit, min_angle, max_angle)  # before loading models
     reader = _reader(model_dir(models).resolve())
