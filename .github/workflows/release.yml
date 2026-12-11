@@ -1,0 +1,145 @@
+# Publish a release to PyPI, through TestPyPI, with Trusted Publishing: no
+# API token is stored anywhere. PyPI and TestPyPI trust this file in this
+# repository; for each upload, GitHub proves the run's identity to them with
+# a token that expires within minutes (OIDC).
+#
+# Creating a GitHub release (`gh release create vX.Y.Z`) starts it:
+#   1. check         the tag matches pyproject.toml's version; lint and tests
+#   2. build         the wheel and the sdist, once; later jobs use these files
+#   3. testpypi      upload them to TestPyPI
+#   4. try-testpypi  on a clean runner, download them back, install, and read
+#                    an image (this downloads the models from Hugging Face)
+#   5. pypi          upload them to PyPI. The "pypi" environment waits for the
+#                    maintainer's approval in GitHub; nothing reaches PyPI
+#                    without it.
+# docs/releasing.md describes the one-time setup on PyPI, TestPyPI and GitHub.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: The tag names the version in pyproject.toml
+        id: version
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  build:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install build (version pinned in requirements-dev.txt)
+        run: pip install "$(grep '^build==' requirements-dev.txt)"
+      - run: python -m build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  testpypi:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/gaugelens/${{ needs.check.outputs.version }}/
+    permissions:
+      id-token: write  # for Trusted Publishing, in this job only
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true  # a rerun after a later job failed
+
+  try-testpypi:
+    needs: [check, testpypi]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Download the wheel from TestPyPI; it must be the one built here
+        run: |
+          for attempt in 1 2 3 4 5 6; do  # the index can lag the upload
+            pip download --no-deps --index-url https://test.pypi.org/simple/ \
+              "gaugelens==$VERSION" -d from-testpypi && break
+            sleep 20
+          done
+          cmp from-testpypi/*.whl dist/*.whl
+      # Anyone can upload any name to TestPyPI, so only gaugelens comes from
+      # there; its dependencies come from PyPI.
+      - name: Install it in a clean virtualenv
+        run: |
+          python -m venv env
+          env/bin/pip install --no-deps from-testpypi/*.whl
+          env/bin/python -c 'from importlib.metadata import requires; print("\n".join(r for r in requires("gaugelens") if "extra ==" not in r))' > deps.txt
+          env/bin/pip install -r deps.txt
+          env/bin/pip check
+      - name: Read an image
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE"/env/bin/python - <<'EOF'
+          import os
+          import numpy as np
+          import gaugelens
+
+          assert gaugelens.__version__ == os.environ["VERSION"], gaugelens.__version__
+          blank = np.zeros((480, 640, 3), np.uint8)
+          reading = gaugelens.read(blank, min=0, max=10, unit="bar")
+          assert reading.status == "no_gauge", reading
+          print("gaugelens", gaugelens.__version__, "->", reading.status)
+          EOF
+
+  pypi:
+    needs: [check, try-testpypi]
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/gaugelens/${{ needs.check.outputs.version }}/
+    permissions:
+      id-token: write  # for Trusted Publishing, in this job only
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
