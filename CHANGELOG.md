@@ -115,3 +115,7 @@ A released version is never changed: fixes ship as a new version.
   gate.
 - Designs B and C load the model revisions they were measured with, and the
   test runner checks Design A's ONNX files by SHA-256.
+- Test set v1 results (D25), with every design's predictions in
+  `evaluation/test_set_v1/results/`. Design A reads 52.6% of the test
+  photos within 2% FS and is confidently wrong on 9.5%. It misses the
+  release gate's 60%, so v0.1 is released as experimental.

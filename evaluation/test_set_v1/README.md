@@ -14,6 +14,7 @@ system runs on these images. The test is run once per design configuration
 | `relabel.csv` | The second labeling pass of a fixed 10% sample. |
 | `agreement.json` | Intra-rater agreement between the first pass and the relabel. |
 | `shown_to_assistant.jsonl` | Every time the AI assistant looked at a candidate, with the reason (D11). |
+| `results/` | The one-time run (D25): each design's predictions and run log, and `report.json` from `python -m evaluation.run_test report`. |
 
 The images are not in the repository. Each row of `sources.csv` gives the
 downloaded URL and the SHA-256 of the exact file that was labeled.

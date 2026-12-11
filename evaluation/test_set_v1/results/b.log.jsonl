@@ -1,0 +1,3 @@
+{"design": "b", "commit": "a2b02aca3f48adcbaa7c8c61567979f830089eb3", "platform": "macOS-27.2.1-arm64-arm-64bit", "event": "start", "time": "2026-12-09 20:06:10"}
+{"design": "b", "commit": "a2b02aca3f48adcbaa7c8c61567979f830089eb3", "platform": "macOS-27.2.1-arm64-arm-64bit", "event": "start", "time": "2026-12-09 20:06:39"}
+{"design": "b", "commit": "a2b02aca3f48adcbaa7c8c61567979f830089eb3", "platform": "macOS-27.2.1-arm64-arm-64bit", "event": "finish", "time": "2026-12-09 20:31:32", "images": 149, "median_ms": 9537.716833000104, "p90_ms": 12360.28691599995, "peak_memory_mb": 5134, "versions": {"gaugelens": "0.0.0", "python": "3.12.14", "numpy": "2.5.3", "cv2": "5.0.0", "torch": "2.15.0", "transformers": "5.27.0"}}

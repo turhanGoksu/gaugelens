@@ -558,3 +558,69 @@ Design C stays in the comparison as a baseline. Gemini is never run on the test 
 - Until the test run, the gate may still change, recorded as a decision.
 - After it, the v0.1 gate and its outcome stand.
 - A later change of mind applies to the next model release, which gets a fresh test set (D2).
+
+## D25 — Test set v1: A is the best design but misses the gate, so v0.1 is experimental (2026-12-11)
+
+**The run** followed the frozen protocol (2026-12-09) and its Amendment 1.
+- **Where:**
+  - A0, A and B ran on the author's machine, on CPU (Apple M3, 8 GB).
+  - C and C without the range ran on two Kaggle T4 GPUs.
+- **How often:** each design ran once.
+  - B was started twice. The first start stopped at model loading, because `torchvision` was missing, before any image was read. The second start ran unchanged.
+  - An earlier Kaggle attempt for C stopped before reading any image (Amendment 1).
+- **Records:** predictions, run logs and the report are in `evaluation/test_set_v1/results/`.
+
+**Results** on the 137 `value` images (130 gauges). The brackets are 95% intervals from the bootstrap over gauges.
+
+| Design | Within 2% FS | Confidently wrong | Flagged wrong | Abstained | Median error | Time per image |
+|---|---|---|---|---|---|---|
+| A0 | 0.7% [0.0, 2.2] | 9.5% [5.0, 14.7] | 1.5% | 63.5% | 43.0% FS | 0.19 s (p90 4.3 s), CPU |
+| **A** | **52.6% [44.1, 60.9]** | **9.5% [5.1, 14.7]** | 21.2% | 2.2% | **1.1% FS** | 0.39 s, CPU |
+| B | 6.6% [2.9, 10.9] | 23.4% [16.5, 30.5] | 10.2% | 58.4% | 21.2% FS | 9.5 s, CPU |
+| C, Qwen3.5-9B | 12.4% [7.3, 18.1] | 84.7% [78.5, 90.4] | 0.0% | 0.0% | 13.8% FS | 3.7 s, two T4 GPUs |
+| C without the range | 10.9% [5.8, 16.8] | 88.3% [82.4, 93.4] | 0.0% | 0.0% | 17.3% FS | 5.9 s, two T4 GPUs |
+
+The median error is over the images each design answered with a number.
+
+**Off the scale and unreadable** (few images, so read these as examples):
+
+| | A0 | A | B | C | C without the range |
+|---|---|---|---|---|---|
+| 9 off-scale needles: right status | 1 | 4 | 2 | 0 | 1 |
+| 9 off-scale needles: given as `ok` | 1 | 0 | 2 | 9 | 8 |
+| 3 unreadable images: given as `ok` | 0 | 1 | 1 | 3 | 3 |
+
+**A on the protocol's subsets:**
+
+| Subset | Within 2% FS | Confidently wrong |
+|---|---|---|
+| `sure: yes` (63) | 46.0% | 9.5% |
+| `inferred_end` (28) | 39.3% | 7.1% |
+| Without `uneven_scale` (74) | 56.8% | 2.7% |
+
+**The release gate (D24):**
+
+| Condition | Result | Verdict |
+|---|---|---|
+| Better than A0 | +51.8 points [+43.2, +60.3] | pass |
+| Useful: at least 60% within 2% FS | 52.6% | **fail** |
+| Honest: at most 10% confidently wrong | 9.5% | pass |
+
+The honest condition passed on the measured share, as the gate prescribes. Its interval, 5.1–14.7%, still reaches above 10%.
+
+**Outcome:** v0.1 is released marked **experimental**, with Design A as its reader and these results in the README.
+
+**Compared with the dev sets:**
+- **A matched its dev estimate.** It read 52.6% within 2% FS here and 51.5% on MeasureBench (D18).
+  - It was confidently wrong far less often (9.5% against 25.8%). Most of its wrong readings carried `low_confidence` (D20): 21.2% of the images were flagged wrong.
+- **C fell far below its dev results:** 12.4% here, against 35.1% on MeasureBench (D23).
+  - It still never abstained, and it gave a number for all 9 off-scale needles.
+  - **Two possible causes:** MeasureBench is public and may be in Qwen's training data (the caveat in D23), or these photos are harder for it. The run cannot tell the two apart.
+- **B stayed far behind.** It gave up on 58% of the images and was confidently wrong on 23%.
+
+**Looked at after the run, not pre-registered:**
+- **Many gauges were photographed at rest.** In 69 of the 137 `value` images, the needle points at the scale's minimum.
+  - On these, A reads 29 within 2% FS and says `below_range` or `above_range` for 19 of them. It reads 43 of the other 68 within 2% FS.
+  - C reads 5 of the 69 resting needles and 12 of the other 68 within 2% FS.
+- **What it suggests for the next version:** a needle at rest on its stop pin is A's main weakness. Telling "at the minimum mark" from "below it" is the first thing to improve.
+  - Any such change gets measured on a fresh test set (D2), not on this one.
