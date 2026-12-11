@@ -9,6 +9,12 @@ A released version is never changed: fixes ship as a new version.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
+First release, **experimental**. `gaugelens.read()` reads a dial gauge with
+Design A. On test set v1 it read 52.6% of the photos within 2% of full
+scale, short of the 60% the release gate asks for (D24, D25).
+
 ### Added
 
 - Project skeleton: `src/` layout, Apache-2.0 license, CI (lint, tests on
@@ -138,6 +144,13 @@ A released version is never changed: fixes ship as a new version.
 - The trainers and the dev runner call the library's code
   (`gaugelens.decode`, `gaugelens.preprocess`, `gaugelens.reader`).
   - On all 1,129 dev images, the library gives exactly the readings the dev
-    runs recorded, when it runs on one thread as they did.
+    runs recorded, when it runs as they did: on one thread, with the same
+    ONNX Runtime and OpenCV.
+  - Other versions move readings slightly. With OpenCV 5.1 instead of 5.0,
+    88 of 97 MeasureBench readings moved by less than 0.2% FS, and no
+    MeasureBench score changed.
   - The dev runner still records a photo without a dial as `unreadable`, as
     the frozen protocol measured it.
+
+[Unreleased]: https://github.com/turhanGoksu/gaugelens/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/turhanGoksu/gaugelens/releases/tag/v0.1.0

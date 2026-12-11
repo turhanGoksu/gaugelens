@@ -290,9 +290,14 @@ class DialReader:
     Without it, the folder named by ``$GAUGELENS_MODEL_DIR`` is used, or else
     the files are downloaded once from Hugging Face.
     ``threads`` is ONNX Runtime's thread count per model; ``None`` lets it
-    choose. With ``threads=1``, as in the evaluation, readings match the
-    measured ones exactly; more threads add rounding noise far below 0.01%
-    of full scale, and read about three times faster.
+    choose, which reads about three times faster than one thread.
+
+    Readings move slightly with the thread count and with the versions of
+    ONNX Runtime and OpenCV. With ``threads=1`` and the evaluation's versions,
+    they match the measured ones exactly. With OpenCV 5.1 instead of 5.0, 88
+    of 97 MeasureBench readings moved by less than 0.2% of full scale and no
+    score changed, but a ``low_confidence`` reading can move by several
+    percent.
     """
 
     def __init__(
