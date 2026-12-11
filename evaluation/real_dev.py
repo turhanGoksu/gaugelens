@@ -159,8 +159,50 @@ def load_aalborg_static(
     return labels
 
 
+def load_commons_v1() -> list[Label]:
+    """Test set v1, the dev set of v0.2 since D26.
+
+    Every eligible photo with a value or an off-scale needle; the 3
+    ``unreadable`` ones are left out, since the runner scores neither. Each
+    file must have the SHA-256 that was labeled.
+    """
+    from evaluation import run_test
+
+    _require(
+        run_test.IMAGES, "Run: python -m evaluation.run_test fetch data/raw/commons"
+    )
+    truth = {t["image"]: t for t in run_test.load_truth()}
+    labels = []
+    for given in run_test.load_inputs():
+        t = truth[given["image"]]
+        if t["status"] == "unreadable":
+            continue
+        lo, hi = t["min"], t["max"]
+        buckets = [
+            name
+            for name, keep in (
+                ("needle on the min mark", t["value"] == lo),
+                ("sure: yes", t["sure"]),
+                ("inferred_end", t["inferred_end"]),
+                ("uneven_scale", t["uneven_scale"]),
+            )
+            if keep
+        ]
+        labels.append(
+            given
+            | {
+                "value": t["value"],
+                "fraction": _fraction(t["status"], t["value"], lo, hi),
+                "group": t["gauge"],
+                "buckets": buckets,
+            }
+        )
+    return labels
+
+
 LOADERS = {
     "measurebench": load_measurebench,
     "aalborg": load_aalborg,
     "aalborg-static": load_aalborg_static,
+    "commons-v1": load_commons_v1,
 }

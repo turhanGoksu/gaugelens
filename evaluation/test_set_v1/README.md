@@ -5,6 +5,10 @@ gaugelens comparison (D10). Labels and image hashes are committed before any
 system runs on these images. The test is run once per design configuration
 (`docs/evaluation-protocol.md`).
 
+> **Now a dev set.** v0.1 was measured on this set once (D25). Since D26 it
+> is the dev set of v0.2 (`python -m evaluation.run_dev commons-v1`), so
+> results on it after D25 are dev results, tuned on, and never a headline.
+
 ## Contents
 
 | File | What it holds |

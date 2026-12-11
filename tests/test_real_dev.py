@@ -126,3 +126,40 @@ def test_saved_answers_are_not_asked_again(tmp_path) -> None:
     again.image = "b"
     assert again.ask(None, "q") == "answer 1"  # a new image is asked
     assert again.vlm.calls == 1
+
+
+def test_commons_v1_is_scored_like_the_other_dev_sets(tmp_path, monkeypatch) -> None:
+    from evaluation import run_test
+
+    def truth(status, value=None, **flags):
+        return {"status": status, "value": value, "min": 0.0, "max": 10.0} | {
+            "gauge": "g", "sure": False, "inferred_end": False, "uneven_scale": False
+        } | flags  # fmt: skip
+
+    labels = {
+        "rest": truth("value", 0.0, sure=True),
+        "mid": truth("value", 4.0, uneven_scale=True),
+        "pin": truth("below_range"),
+        "glare": truth("unreadable"),
+    }
+    inputs = [
+        {
+            "image": i,
+            "path": f"{i}.jpg",
+            "min_value": 0.0,
+            "max_value": 10.0,
+            "unit": "",
+        }
+        for i in labels
+    ]
+    monkeypatch.setattr(run_test, "IMAGES", tmp_path)
+    monkeypatch.setattr(run_test, "load_inputs", lambda: inputs)
+    monkeypatch.setattr(
+        run_test, "load_truth", lambda: [{"image": i} | t for i, t in labels.items()]
+    )
+    rest, mid, pin = real_dev.load_commons_v1()
+    assert (rest["image"], mid["image"], pin["image"]) == ("rest", "mid", "pin")
+    assert rest["buckets"] == ["needle on the min mark", "sure: yes"]
+    assert mid["buckets"] == ["uneven_scale"] and mid["fraction"] == 0.4
+    assert pin["fraction"] == -math.inf and pin["value"] is None
+    assert score(rest, "ok", 0.1).error == pytest.approx(0.01)

@@ -624,3 +624,30 @@ The honest condition passed on the measured share, as the gate prescribes. Its i
   - C reads 5 of the 69 resting needles and 12 of the other 68 within 2% FS.
 - **What it suggests for the next version:** a needle at rest on its stop pin is A's main weakness. Telling "at the minimum mark" from "below it" is the first thing to improve.
   - Any such change gets measured on a fresh test set (D2), not on this one.
+
+## D26 — v0.2 targets needles at rest; test set v1 becomes its dev set (2026-12-11)
+
+**Decision:**
+- **Scope:** v0.2 improves one thing, Design A on needles at rest. That means telling a needle on the min mark (status `value`) from one resting on the stop pin below it (`below_range`), and reading the min mark that the needle hides.
+- **Dev data:** test set v1 becomes v0.2's real dev set (`python -m evaluation.run_dev commons-v1`). MeasureBench and Aalborg stay dev sets as before.
+- **Test data:** v0.2 is measured on a fresh test set v2 (D2): new photos, the same labeling guideline, labels committed before any system reads them, run once.
+
+**Why:** no dev or training data had shown the case that the test set was full of.
+
+| Data | Needles at rest |
+|---|---|
+| Test set v1, 149 eligible photos | 69 on the min mark (of 137 `value`), 8 `below_range` |
+| MeasureBench, 97 photos (the primary dev set) | 0 |
+| Aalborg, 32 frames | 1 on the min mark, 5 `below_range` |
+| Synthetic generator (revision 2) | none on the min mark. Values below the min fall 2–15% FS under it, and none rests on the drawn stop pin. |
+
+- **The gap explains D25.** On the dev sets, A could not show this weakness, and its MeasureBench score (51.5%) still matched the test (52.6%).
+- **No other labeled source exists.** Test set v1 is the only labeled real data with many needles at rest. A new dev set from Commons would double the labeling and use up the photos that test set v2 needs.
+
+**What changes for test set v1:**
+- **Its D25 results stay the record for v0.1.** Nothing in them changes.
+- **It stops being a regression set.** From now on it is tuned on, so its numbers are dev numbers and never a headline. This replaces D2's "seen regression set" role for v1.
+- **The view log ends.** The assistant may now look at its images while analysing errors, without logging (D11 ends for v1). The labels remain the author's, and the assistant still supplies no readings.
+- **The labels stay frozen.** A doubt about a label found during development is recorded, not applied.
+
+**Next:** the generator's changes and the rules for comparing v0.2 candidates on dev are fixed before any training (D27).
