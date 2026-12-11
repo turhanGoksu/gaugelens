@@ -37,8 +37,9 @@ dependencies = [
 # (Aileron, CC0) draws the scale numbers.
 synth = ["pillow>=10.1"]
 # Design B (gaugelens.foundation, D22): Grounding DINO and SAM 2.1 through
-# transformers. PyTorch is BSD-3-Clause, transformers and both models Apache-2.0.
-foundation = ["torch>=2.4", "transformers>=4.56", "pillow>=10.1"]
+# transformers; SAM's image processor needs torchvision. PyTorch and
+# torchvision are BSD-3-Clause, transformers and both models Apache-2.0.
+foundation = ["torch>=2.4", "torchvision>=0.19", "transformers>=4.56", "pillow>=10.1"]
 # Design C (gaugelens.vlm, D23): Qwen3.5 (Apache-2.0) on a GPU. transformers
 # reads Qwen3.5 from 5.2; accelerate (Apache-2.0) spreads it over the GPUs.
 vlm = ["torch>=2.4", "transformers>=5.2", "accelerate>=1.0", "pillow>=10.1"]
